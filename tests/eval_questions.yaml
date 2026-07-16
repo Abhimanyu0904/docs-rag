@@ -1,0 +1,300 @@
+# Golden evaluation set for the Docs RAG system (PyTorch, Phase 1).
+#
+# Each item asserts what a *good* system should do. Fields (all optional except
+# question/type):
+#   question            the user query
+#   type                doc | api | metadata | offtopic
+#   expect_files        retrieval Hit@k passes if ANY of these substrings appears
+#                       in a retrieved source file path
+#   expect_symbol       api: the #1 retrieved source must have this `symbol`
+#   expect_mode         "metadata" or "rag" — which pipeline path should handle it
+#   answer_contains     case-insensitive substrings the answer should include
+#   expect_not_found    true => the answer should be the "I couldn't find this" message
+
+questions:
+  # ---- documentation (prose) ----
+  - question: "How do I save and load a PyTorch model?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["notes/serialization.md", "hub.md"]
+    answer_contains: ["state_dict"]
+
+  - question: "How do I use automatic mixed precision in PyTorch?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["amp.md"]
+    answer_contains: ["autocast"]
+
+  - question: "What is autograd and how does automatic differentiation work?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["autograd"]
+
+  - question: "How does the PyTorch DataLoader work?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["data.md"]
+
+  - question: "How do I move a tensor to the GPU with CUDA?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["cuda"]
+
+  # ---- API reference (signatures / docstrings) ----
+  - question: "What are the parameters of torch.save?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.save"
+    answer_contains: ["pickle_protocol"]
+
+  - question: "What arguments does torch.load accept?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.load"
+    answer_contains: ["map_location"]
+
+  - question: "What arguments does nn.Conv2d take?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.nn.Conv2d"
+    answer_contains: ["kernel_size"]
+
+  - question: "What is the signature of torch.autocast?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.autocast"
+
+  - question: "What does torch.is_tensor do?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.is_tensor"
+
+  # ---- metadata / version / freshness (deterministic) ----
+  - question: "What commit are the PyTorch docs indexed from?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["commit"]
+
+  - question: "What version of PyTorch is this indexed repo?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["version.txt"]
+
+  - question: "What PyTorch version am I using locally?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["installed"]
+
+  - question: "Are my PyTorch docs up to date?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["index"]
+
+  # ---- off-topic (should refuse) ----
+  - question: "How do I center a div in CSS?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  - question: "What is the capital of France?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  - question: "How do I make an HTTP request in JavaScript?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  # ================= extended / tricky set =================
+
+  # ---- more documentation (distinctive pages) ----
+  - question: "How do I use a learning rate scheduler?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["optim"]
+
+  - question: "How do I export a PyTorch model to ONNX?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["onnx"]
+
+  - question: "How do I quantize a model in PyTorch?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["quantization"]
+
+  - question: "How do I profile my PyTorch code?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["profiler"]
+
+  - question: "How do I use complex numbers in PyTorch?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["complex_numbers"]
+
+  - question: "How do I make my PyTorch results reproducible?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["randomness", "notes"]
+
+  - question: "How does Fully Sharded Data Parallel (FSDP) work?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["fsdp"]
+
+  - question: "How does autograd compute gradients?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["autograd"]
+
+  # ---- more API symbols ----
+  - question: "What does torch.cat do?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.cat"
+
+  - question: "What are the arguments of torch.nn.Linear?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.nn.Linear"
+    answer_contains: ["in_features"]
+
+  - question: "What does torch.no_grad do?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.no_grad"
+
+  - question: "How do I check if CUDA is available with torch.cuda.is_available?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.cuda.is_available"
+
+  - question: "What are the parameters of torch.optim.Adam?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.optim.Adam"
+    answer_contains: ["lr"]
+
+  - question: "What does torch.from_numpy do?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.from_numpy"
+
+  - question: "What does torch.stack do?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.stack"
+
+  - question: "What does torch.nn.functional.relu do?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.nn.functional.relu"
+
+  - question: "What does Tensor.backward do in torch.Tensor.backward?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.Tensor.backward"
+
+  - question: "What are the parameters of torch.nn.utils.clip_grad_norm_?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.nn.utils.clip_grad_norm_"
+    answer_contains: ["max_norm"]
+
+  # near-miss: must pick torch.export.save, NOT torch.save
+  - question: "What does torch.export.save do?"
+    type: api
+    expect_mode: rag
+    expect_symbol: "torch.export.save"
+
+  # ---- ambiguous phrasing (should still answer) ----
+  - question: "autocast"
+    type: doc
+    expect_mode: rag
+    expect_files: ["amp"]
+
+  - question: "Adam optimizer"
+    type: doc
+    expect_mode: rag
+    expect_files: ["optim"]
+
+  # ---- adversarial gate (must refuse despite lexical overlap) ----
+  - question: "How do I serialize an object in Java?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  - question: "How do I divide two numbers in Python?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  - question: "What is the best pizza recipe?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  - question: "How do I rebase a git branch?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  - question: "What is the capital of Japan?"
+    type: offtopic
+    expect_mode: rag
+    expect_not_found: true
+
+  # ---- more metadata / freshness ----
+  - question: "What is the nearest git tag for the indexed repo?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["tag"]
+
+  - question: "Is my local PyTorch repo behind GitHub?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["remote"]
+
+  - question: "When were the PyTorch docs last indexed?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["indexed"]
+
+  # ================= multi-library (FastAPI) =================
+  # Cross-library routing: these must retrieve FastAPI docs, not PyTorch.
+  - question: "How do I use dependencies in FastAPI?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["dependencies"]
+    expect_library: fastapi
+
+  - question: "How do I define a path parameter in FastAPI?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["path-params"]
+    expect_library: fastapi
+
+  - question: "How do I handle request bodies with Pydantic models in FastAPI?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["body"]
+    expect_library: fastapi
+
+  - question: "How do I run a FastAPI app with uvicorn?"
+    type: doc
+    expect_mode: rag
+    expect_library: fastapi
+
+  - question: "What version of FastAPI is this indexed repo?"
+    type: metadata
+    expect_mode: metadata
+    answer_contains: ["fastapi"]
+
+  # Routing isolation: a PyTorch query must NOT return FastAPI docs.
+  - question: "How do I save and load a model in PyTorch?"
+    type: doc
+    expect_mode: rag
+    expect_files: ["serialization"]
+    expect_library: pytorch

@@ -1,0 +1,12 @@
+{"id": "torch_save_simple", "question": "What does torch.save do?", "expected_mode": "simple"}
+{"id": "conv2d_params_simple", "question": "What parameters does torch.nn.Conv2d accept?", "expected_mode": "simple"}
+{"id": "depends_simple", "question": "How does FastAPI Depends work?", "expected_mode": "simple"}
+{"id": "lora_concept_simple", "question": "What is LoRA?", "expected_mode": "simple"}
+{"id": "dataloader_simple", "question": "How does the PyTorch DataLoader work?", "expected_mode": "simple"}
+{"id": "save_load_compare_thinking", "question": "Compare torch.save and torch.load.", "expected_mode": "thinking"}
+{"id": "save_vs_state_dict_thinking", "question": "What is the difference between saving the whole model vs the state_dict?", "expected_mode": "thinking"}
+{"id": "peft_lora_multistep_thinking", "question": "How do I train, save, and reload a PEFT LoRA adapter?", "expected_mode": "thinking"}
+{"id": "pytorch_fastapi_multilib_thinking", "question": "How do I serve a PyTorch model with FastAPI?", "expected_mode": "thinking"}
+{"id": "end_to_end_thinking", "question": "Show me an end to end pipeline to train and save a model.", "expected_mode": "thinking"}
+{"id": "stale_fastapi_thinking", "question": "Is my FastAPI index stale?", "expected_mode": "thinking"}
+{"id": "debug_retrieval_thinking", "question": "Why did this answer miss the right source?", "expected_mode": "thinking"}

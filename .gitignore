@@ -1,0 +1,31 @@
+# --- environments / caches ---
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# --- cloned library repos (indexed sources, not ours to commit) ---
+pytorch/
+fastapi/
+repos/
+
+# --- generated indexes & local data ---
+.chroma/
+.indexes/
+.metadata/
+.memory/
+logs/
+reports/
+tests/eval_results.json
+
+# --- local docs / planning (only README.md is published) ---
+docs/
+plan.md
+eval_plan.md
+memory_plan.md
+repo_pdf
+
+# --- local tooling ---
+.codedocs/
+.claude/

@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs RAG</title>
+<style>
+  :root {
+    --bg:#0f1116; --panel:#171a21; --panel2:#1e222b; --border:#2a2f3a;
+    --text:#e6e8ee; --muted:#8b93a3; --accent:#6ea8fe; --accent2:#3ddc97;
+    --code:#0b0d12; --chip:#232834;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 22px;
+    border-bottom:1px solid var(--border); background:var(--panel); position:sticky; top:0; }
+  header h1 { font-size:16px; margin:0; font-weight:600; letter-spacing:.3px; }
+  header .status { margin-left:auto; color:var(--muted); font-size:13px; }
+  .wrap { max-width:860px; margin:0 auto; padding:22px; }
+  .ask { display:flex; gap:10px; }
+  select, input, button { font:inherit; border-radius:9px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); padding:11px 12px; }
+  input { flex:1; }
+  input:focus, select:focus { outline:1px solid var(--accent); }
+  button { background:var(--accent); color:#08131f; border:none; font-weight:600;
+    cursor:pointer; padding:11px 18px; }
+  button:disabled { opacity:.5; cursor:default; }
+  .chips { margin:12px 0 4px; display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:var(--chip); border:1px solid var(--border); color:var(--muted);
+    padding:5px 10px; border-radius:20px; font-size:12.5px; cursor:pointer; }
+  .chip:hover { color:var(--text); border-color:var(--accent); }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:18px 20px; margin-top:18px; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.5px;
+    text-transform:uppercase; padding:3px 9px; border-radius:6px; margin-right:8px; }
+  .badge.rag { background:rgba(110,168,254,.15); color:var(--accent); }
+  .badge.metadata { background:rgba(61,220,151,.15); color:var(--accent2); }
+  .meta-line { color:var(--muted); font-size:13px; margin-bottom:12px; }
+  .answer { white-space:normal; }
+  .answer p { margin:.5em 0; }
+  .answer code { background:var(--code); padding:1.5px 5px; border-radius:4px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
+  .answer pre { background:var(--code); border:1px solid var(--border); border-radius:8px;
+    padding:12px 14px; overflow:auto; }
+  .answer pre code { background:none; padding:0; }
+  .sources { margin-top:16px; border-top:1px solid var(--border); padding-top:12px; }
+  .sources h3 { font-size:12px; text-transform:uppercase; letter-spacing:.5px;
+    color:var(--muted); margin:0 0 10px; }
+  .src { display:flex; gap:9px; padding:6px 0; font-size:13.5px; align-items:baseline; }
+  .src .n { color:var(--muted); min-width:22px; }
+  .src a { color:var(--accent); text-decoration:none; word-break:break-all; }
+  .src a:hover { text-decoration:underline; }
+  .src .lib { color:var(--accent2); font-size:11px; border:1px solid var(--border);
+    padding:1px 6px; border-radius:5px; }
+  .cursor::after { content:"▍"; color:var(--accent); animation:blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+  .timing { margin-top:14px; border-top:1px solid var(--border); padding-top:10px;
+    color:var(--muted); font-size:12.5px; display:flex; gap:18px; }
+  .timing b { color:var(--accent2); font-weight:600; }
+  .modeused { margin-left:auto; color:var(--muted); }
+  .modeused b { color:var(--accent); }
+  .convhint { color:var(--muted); font-size:12px; margin-top:8px; min-height:14px; }
+  .convhint .rw { color:var(--accent2); }
+  .manage-toggle { background:none; border:1px solid var(--border); color:var(--muted);
+    padding:6px 12px; border-radius:8px; font-size:13px; cursor:pointer; }
+  .manage-toggle:hover { color:var(--text); }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:16px 18px; margin-top:14px; }
+  .panel h3 { margin:0 0 12px; font-size:13px; text-transform:uppercase;
+    letter-spacing:.5px; color:var(--muted); }
+  .librow { display:flex; align-items:center; gap:12px; padding:8px 0;
+    border-bottom:1px solid var(--border); }
+  .librow:last-of-type { border-bottom:none; }
+  .librow .nm { font-weight:600; min-width:90px; }
+  .librow .cnt { color:var(--muted); font-size:12.5px; min-width:90px; }
+  .pill { font-size:11px; padding:2px 9px; border-radius:20px; margin-left:auto; }
+  .pill.ok { background:rgba(61,220,151,.15); color:var(--accent2); }
+  .pill.stale { background:rgba(255,179,71,.15); color:#ffb347; }
+  .pill.unknown { background:var(--chip); color:var(--muted); }
+  .rbtn { background:var(--accent); color:#08131f; border:none; font-weight:600;
+    padding:6px 14px; border-radius:8px; cursor:pointer; font-size:13px; }
+  .rbtn:disabled { background:var(--chip); color:var(--muted); cursor:default; }
+  .addrow { display:flex; gap:8px; margin-top:14px; }
+  .addrow input { flex:1; }
+  .tasklog { margin-top:12px; background:var(--code); border:1px solid var(--border);
+    border-radius:8px; padding:10px 12px; font-family:ui-monospace,Menlo,monospace;
+    font-size:12px; color:var(--muted); max-height:160px; overflow:auto;
+    white-space:pre-wrap; display:none; }
+  .empty { color:var(--muted); text-align:center; padding:40px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 Docs RAG</h1>
+  <span class="status" id="status">…</span>
+</header>
+
+<div class="wrap">
+  <div class="ask">
+    <select id="lib"><option value="">All libraries</option></select>
+    <select id="mode" title="Auto — chooses fast or deep mode. Simple — fast citation answer. Thinking — slower, multi-step.">
+      <option value="auto">Auto</option>
+      <option value="simple">Simple</option>
+      <option value="thinking">Thinking</option>
+    </select>
+    <input id="q" placeholder="Ask about the indexed docs…  (e.g. how do I save a PyTorch model?)" autofocus>
+    <button id="go">Ask</button>
+    <button id="newchat" class="manage-toggle" title="Start a new conversation">＋ New chat</button>
+  </div>
+  <div class="convhint" id="convhint"></div>
+  <div class="chips" id="chips"></div>
+
+  <div style="margin-top:14px"><button class="manage-toggle" id="manageBtn">⚙ Manage libraries</button></div>
+
+  <div class="panel" id="panel" style="display:none">
+    <h3>Libraries</h3>
+    <div id="libList"></div>
+    <div class="addrow">
+      <input id="addInput" placeholder="Add a library: name or GitHub URL (e.g. langchain, https://github.com/owner/repo)">
+      <button class="rbtn" id="addBtn">Add</button>
+    </div>
+    <div class="tasklog" id="taskLog"></div>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const examples = [
+  "How do I save and load a PyTorch model?",
+  "What are the parameters of torch.save?",
+  "How do I use dependencies in FastAPI?",
+  "what commit are the pytorch docs indexed from?",
+  "are my pytorch docs up to date?",
+];
+
+// --- minimal, safe markdown rendering (escape first, then a few rules) ---
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function renderMarkdown(md){
+  const blocks = md.split(/```/);
+  let html = "";
+  blocks.forEach((b,i)=>{
+    if(i%2===1){ // inside a code fence
+      const nl=b.indexOf("\n");
+      const code = nl>=0 ? b.slice(nl+1) : b;
+      html += "<pre><code>"+esc(code.replace(/\n$/,""))+"</code></pre>";
+    } else {
+      let t = esc(b)
+        .replace(/`([^`]+)`/g,"<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+      t = t.split(/\n{2,}/).map(p=>"<p>"+p.replace(/\n/g,"<br>")+"</p>").join("");
+      html += t;
+    }
+  });
+  return html;
+}
+
+let LIBS = [];        // [{name, display, chunks}]
+let UPDATES = {};      // name -> {stale, behind, ...}
+
+async function loadLibs(){
+  try {
+    const l = await (await fetch("/libraries")).json();
+    const h = await (await fetch("/health")).json();
+    LIBS = l.libraries;
+    $("#status").textContent = `${h.chunks.toLocaleString()} chunks · ${LIBS.map(x=>x.display).join(", ")}`;
+    // rebuild the filter dropdown (keep "All")
+    const sel = $("#lib");
+    sel.innerHTML = '<option value="">All libraries</option>';
+    LIBS.forEach(x=>{ const o=document.createElement("option");
+      o.value=x.name; o.textContent=x.display; sel.appendChild(o); });
+    renderLibList();
+  } catch(e){ $("#status").textContent = "server offline"; }
+}
+
+function renderLibList(){
+  const busy = TASK_RUNNING;
+  $("#libList").innerHTML = LIBS.map(x=>{
+    const u = UPDATES[x.name];
+    let pill = '<span class="pill unknown">not checked</span>';
+    let canRefresh = false;
+    if(u){
+      if(u.stale){ pill = `<span class="pill stale">${u.behind?"update available":"index stale"}</span>`; canRefresh = true; }
+      else { pill = '<span class="pill ok">up to date</span>'; }
+    }
+    const dis = (!canRefresh || busy) ? "disabled" : "";
+    return `<div class="librow"><span class="nm">${esc(x.display)}</span>`
+      + `<span class="cnt">${x.chunks.toLocaleString()} chunks</span>${pill}`
+      + `<button class="rbtn" ${dis} onclick="doRefresh('${x.name}')">Refresh</button></div>`;
+  }).join("");
+}
+
+async function checkUpdates(){
+  $("#status").textContent = "checking for updates…";
+  try {
+    const r = await (await fetch("/updates")).json();
+    UPDATES = {}; r.updates.forEach(u=> UPDATES[u.library]=u);
+  } catch(e){}
+  renderLibList(); loadStatusText();
+}
+function loadStatusText(){
+  $("#status").textContent = `${LIBS.reduce((a,x)=>a+x.chunks,0).toLocaleString()} chunks · ${LIBS.map(x=>x.display).join(", ")}`;
+}
+
+let TASK_RUNNING = false;
+async function pollTask(onDone){
+  TASK_RUNNING = true; renderLibList(); $("#addBtn").disabled = true;
+  const logEl = $("#taskLog"); logEl.style.display = "block";
+  const tick = async () => {
+    let t; try { t = await (await fetch("/task")).json(); } catch(e){ return setTimeout(tick, 1500); }
+    logEl.textContent = (t.log||[]).join("\n");
+    logEl.scrollTop = logEl.scrollHeight;
+    if(t.running){ setTimeout(tick, 1200); }
+    else { TASK_RUNNING = false; $("#addBtn").disabled = false; if(onDone) onDone(t); }
+  };
+  tick();
+}
+
+async function doRefresh(library){
+  const r = await (await fetch("/refresh",{method:"POST",headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({library})})).json();
+  if(r.started===false){ alert(r.error || "Another task is running."); return; }
+  pollTask(async ()=>{ await loadLibs(); await checkUpdates(); });
+}
+
+async function doAdd(){
+  const input = $("#addInput").value.trim();
+  if(!input) return;
+  const r = await (await fetch("/libraries/add",{method:"POST",headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({input})})).json();
+  if(r.started===false){ alert(r.error || "Another task is running."); return; }
+  $("#addInput").value = "";
+  pollTask(async ()=>{ await loadLibs(); await checkUpdates(); });
+}
+
+async function loadMeta(){
+  await loadLibs();
+  const chips=$("#chips");
+  examples.forEach(ex=>{
+    const c=document.createElement("span"); c.className="chip"; c.textContent=ex;
+    c.onclick=()=>{ $("#q").value=ex; ask(); };
+    chips.appendChild(c);
+  });
+}
+
+function sourcesHtml(sources){
+  if(!sources || !sources.length) return "";
+  let h = '<div class="sources"><h3>Sources</h3>';
+  for(const s of sources){
+    const head = s.heading ? ` — ${esc(s.heading)}` : "";
+    h += `<div class="src"><span class="n">[${s.n}]</span>`
+       + `<span class="lib">${esc(s.library)}</span>`
+       + `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.file)}${head}</a></div>`;
+  }
+  return h+"</div>";
+}
+
+async function ask(){
+  const question = $("#q").value.trim();
+  if(!question) return;
+  const lib = $("#lib").value;
+  $("#go").disabled = true;
+  const result = $("#result");
+  result.innerHTML = '<div class="card"><div class="meta-line">thinking…</div></div>';
+
+  let answer = "", mode = "", detected = [], sources = [], timing = null;
+  let modeUsed = "", taskType = "";
+  const fmt = ms => ms==null ? "—" : (ms<1000 ? ms+" ms" : (ms/1000).toFixed(1)+" s");
+  const cap = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : s;
+  const modeHtml = () => modeUsed ? `<span class="modeused">Mode used: <b>${cap(modeUsed)}</b>`
+      + (taskType && taskType!=="simple" ? ` · ${esc(taskType.replace(/_/g," "))}` : "")
+      + `</span>` : "";
+  const timingHtml = () => timing ? '<div class="timing">'
+      + `<span>⚡ first token <b>${fmt(timing.ttft_ms)}</b></span>`
+      + `<span>⏱ total <b>${fmt(timing.total_ms)}</b></span>${modeHtml()}</div>` : "";
+  const draw = (streaming) => {
+    result.innerHTML = '<div class="card">'
+      + `<div class="meta-line"><span class="badge ${mode}">${mode||"…"}</span>`
+      + (detected.length?`libraries: ${detected.join(", ")}`:"")+"</div>"
+      + `<div class="answer ${streaming?'cursor':''}">${renderMarkdown(answer)}</div>`
+      + sourcesHtml(sources) + timingHtml() + "</div>";
+  };
+
+  try {
+    const resp = await fetch("/ask/stream",{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({question, libraries: lib?[lib]:null,
+                            mode: $("#mode").value,
+                            conversation_id: localStorage.getItem("conv_id") || null})
+    });
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while(true){
+      const {done,value} = await reader.read();
+      if(done) break;
+      buf += dec.decode(value,{stream:true});
+      const parts = buf.split("\n\n"); buf = parts.pop();
+      for(const p of parts){
+        if(!p.startsWith("data: ")) continue;
+        const ev = JSON.parse(p.slice(6));
+        if(ev.type==="meta"){ mode=ev.mode; detected=ev.detected_libraries||[];
+          modeUsed=ev.mode_used||modeUsed; taskType=ev.task_type||taskType; }
+        else if(ev.type==="token"){ answer += ev.text; }
+        else if(ev.type==="sources"){ sources = ev.sources; }
+        else if(ev.type==="timing"){
+          timing = ev;
+          modeUsed=ev.mode_used||modeUsed; taskType=ev.task_type||taskType;
+          if(ev.conversation_id){ localStorage.setItem("conv_id", ev.conversation_id); }
+          updateConvHint(ev.was_rewritten, ev.rewritten_question);
+        }
+        draw(true);
+      }
+    }
+    draw(false);
+  } catch(e){
+    result.innerHTML = '<div class="card"><div class="empty">Error: '+esc(String(e))+'</div></div>';
+  } finally { $("#go").disabled = false; }
+}
+
+function updateConvHint(wasRewritten, rewritten){
+  const has = !!localStorage.getItem("conv_id");
+  let h = has ? "💬 Conversation saved locally — follow-up questions keep context." : "";
+  if(wasRewritten && rewritten){
+    h += ` <span class="rw">· interpreted as: “${esc(rewritten.slice(0,90))}”</span>`;
+  }
+  $("#convhint").innerHTML = h;
+}
+function newChat(){
+  localStorage.removeItem("conv_id");
+  $("#result").innerHTML = "";
+  $("#q").value = "";
+  $("#convhint").textContent = "Started a new conversation.";
+  $("#q").focus();
+}
+
+$("#go").onclick = ask;
+$("#newchat").onclick = newChat;
+$("#q").addEventListener("keydown", e=>{ if(e.key==="Enter") ask(); });
+$("#manageBtn").onclick = ()=>{
+  const p=$("#panel"); const open = p.style.display==="none";
+  p.style.display = open ? "block" : "none";
+  $("#manageBtn").textContent = open ? "⚙ Hide libraries" : "⚙ Manage libraries";
+  if(open && Object.keys(UPDATES).length===0) checkUpdates();   // network fetch on first open
+};
+$("#addBtn").onclick = doAdd;
+$("#addInput").addEventListener("keydown", e=>{ if(e.key==="Enter") doAdd(); });
+
+// Shareable deep links: /?q=...&lib=pytorch  (auto-runs the query)
+async function init(){
+  await loadMeta();
+  updateConvHint();
+  const p = new URLSearchParams(location.search);
+  if(p.get("manage")){ $("#manageBtn").click(); }
+  if(p.get("q")){
+    $("#q").value = p.get("q");
+    if(p.get("lib")) $("#lib").value = p.get("lib");
+    ask();
+  }
+}
+init();
+</script>
+</body>
+</html>

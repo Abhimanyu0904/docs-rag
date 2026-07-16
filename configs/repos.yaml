@@ -1,0 +1,59 @@
+defaults:
+  branch: main
+  include_exts:
+  - .md
+  - .rst
+  - .ipynb
+  - .mdx
+  exclude_globs:
+  - '**/_static/**'
+  - '**/_templates/**'
+  - '**/node_modules/**'
+  - '**/_build/**'
+  - '**/build/**'
+  - '**/dist/**'
+  - '**/.ipynb_checkpoints/**'
+repos:
+- library: pytorch
+  repo: pytorch/pytorch
+  local_path: pytorch
+  package: torch
+  display: PyTorch
+  doc_paths:
+  - docs/source
+  aliases:
+  - torch
+  - autograd
+  - cuda
+  - tensor
+  - torchscript
+  - fsdp
+  - ddp
+  - dataloader
+  - autocast
+  symbol_prefixes:
+  - torch.
+- library: fastapi
+  repo: fastapi/fastapi
+  local_path: fastapi
+  branch: master
+  package: fastapi
+  display: FastAPI
+  doc_paths:
+  - docs/en/docs
+  aliases:
+  - fastapi
+  - starlette
+  - uvicorn
+  symbol_prefixes: []
+- library: peft
+  repo: huggingface/peft
+  local_path: repos/peft
+  branch: main
+  package: peft
+  display: Peft
+  doc_paths:
+  - docs/source
+  aliases:
+  - peft
+  symbol_prefixes: []
