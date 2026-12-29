@@ -56,4 +56,6 @@ repos:
   - docs/source
   aliases:
   - peft
+  - lora
+  - parameter-efficient fine-tuning
   symbol_prefixes: []

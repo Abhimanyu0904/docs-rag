@@ -35,6 +35,9 @@ def test_detect_libraries_routes_correctly():
     assert detect_libraries("fastapi dependency injection") == ["fastapi"]
     assert detect_libraries("what is uvicorn?") == ["fastapi"]
     assert detect_libraries("how do I write unit tests?") == []   # -> search all
+    # PEFT is named by its expansion and its signature method, not just "peft".
+    assert detect_libraries("wrap a model for parameter-efficient fine-tuning") == ["peft"]
+    assert detect_libraries("create a LoRA adapter") == ["peft"]
 
 
 def test_symbol_candidates_with_prefixes():
