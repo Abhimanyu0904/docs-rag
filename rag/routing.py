@@ -12,7 +12,7 @@ installed package version into pure GitHub-repo questions:
 import re
 
 from configs import registry
-from rag.retrieval import detect_libraries
+from rag.retrieval import detect_libraries, _DOTTED
 from indexer.repo_store import load_all
 
 # Patterns that signal a repo/version/environment question at all.
@@ -89,8 +89,71 @@ _COMPARE_PATTERNS = [
 ]
 
 
+# "When/which version did symbol X appear/change?" — answered by git-tag
+# archaeology (rag.version_archaeology), not repos.json. Only fires when a concrete
+# symbol can be extracted; otherwise it falls through to metadata/RAG.
+_VERSION_LOOKUP_PATTERNS = [
+    r"\bwhen (was|did)\b.*\b(add|introduc|remov|deprecat|land|appear|ship)",
+    r"\bwhich version\b.*\b(add|introduc|remov|deprecat|support|has|have|need|require|exist)",
+    r"\bwhat version\b.*\b(add|introduc|remov|deprecat|support|has|have|need|require|exist|for)",
+    r"\b(introduced|added|removed|deprecated|available|supported) in (which|what) version\b",
+    r"\bminimum version\b",
+    r"\bhas no attribute\b",
+    r"\bcannot import name\b",
+    r"\bwhat version.*\bdo i need\b",
+]
+
+_ERROR_NAME_PATTERNS = [
+    r"has no attribute ['\"]?([A-Za-z_]\w+)['\"]?",
+    r"cannot import name ['\"]?([A-Za-z_]\w+)['\"]?",
+]
+
+
 def _any(patterns, ql: str) -> bool:
     return any(re.search(p, ql) for p in patterns)
+
+
+def _looks_like_symbol(tok: str) -> bool:
+    return tok.lower() not in ("e.g", "i.e", "etc") and len(tok) >= 5
+
+
+def extract_symbol(q: str, library: str | None = None) -> str | None:
+    """Pull the API symbol a version question is about, qualified where possible.
+
+    'which version added torch.compile'          -> torch.compile
+    "AttributeError: ... has no attribute 'compile'" -> torch.compile (prefixed)
+    'when was scaled_dot_product_attention added' -> prefixed via symbol_prefixes
+    """
+    prefixes = registry.symbol_prefixes(library) if library else []
+
+    def qualify(name: str) -> str:
+        if "." in name:
+            return name
+        return f"{prefixes[0]}{name}" if prefixes else name
+
+    # 1. Explicit names inside common import/attribute errors.
+    for pat in _ERROR_NAME_PATTERNS:
+        m = re.search(pat, q)
+        if m:
+            return qualify(m.group(1))
+    # 2. A dotted symbol written out in the question.
+    dotted = [t for t in _DOTTED.findall(q) if _looks_like_symbol(t)]
+    if dotted:
+        return max(dotted, key=len)
+    # 3. A quoted/backticked bare identifier.
+    m = re.search(r"[`'\"]([A-Za-z_]\w{3,})[`'\"]", q)
+    if m:
+        return qualify(m.group(1))
+    # 4. An unquoted snake_case identifier (distinctive enough to be an API name).
+    snake = re.findall(r"\b([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b", q)
+    if snake:
+        return qualify(max(snake, key=len))
+    return None
+
+
+def is_version_lookup_question(q: str, library: str | None = None) -> bool:
+    return (_any(_VERSION_LOOKUP_PATTERNS, q.lower())
+            and extract_symbol(q, library) is not None)
 
 
 def is_metadata_question(q: str) -> bool:
@@ -114,12 +177,18 @@ def is_freshness_question(q: str) -> bool:
     return _any(_FRESHNESS_PATTERNS, q.lower())
 
 
-def predicted_mode(q: str) -> str:
-    """Which pipeline path a question routes to: 'metadata' or 'rag'.
+def predicted_mode(q: str, library: str | None = None) -> str:
+    """Which pipeline path a question routes to: 'version', 'metadata', or 'rag'.
 
     Mirrors pipeline._deterministic so evals can check routing without generating.
+    Version lookup is checked first: it needs a concrete symbol, so it won't
+    swallow a plain "which version am I using" (that stays 'metadata').
     """
-    return "metadata" if (is_freshness_question(q) or is_metadata_question(q)) else "rag"
+    if is_version_lookup_question(q, library):
+        return "version"
+    if is_freshness_question(q) or is_metadata_question(q):
+        return "metadata"
+    return "rag"
 
 
 def library_for_question(q: str) -> str:

@@ -58,7 +58,8 @@ def _generate_rag(question: str, hits: list[dict]):
 def run_case(case: EvalCase, store: Store, generate_rag: bool,
              generate_metadata: bool, k: int = TOP_K) -> CaseResult:
     r = CaseResult(id=case.id, question=case.question)
-    r.predicted_mode = predicted_mode(case.question)
+    r.predicted_mode = predicted_mode(
+        case.question, case.libraries[0] if case.libraries else None)
     r.detected_libraries = detect_libraries(case.question)
 
     # --- routing checks ---
@@ -144,7 +145,7 @@ def run_case(case: EvalCase, store: Store, generate_rag: bool,
 
     # --- generation (optional) ---
     answer, sources, source_texts = None, [], []
-    if r.predicted_mode == "metadata" and generate_metadata:
+    if r.predicted_mode in ("metadata", "version") and generate_metadata:
         t0 = time.perf_counter()
         res = answer_question(case.question, store, libraries=case.libraries)
         r.latency_ms["total_ms"] = round((time.perf_counter() - t0) * 1000, 1)

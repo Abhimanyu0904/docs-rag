@@ -14,7 +14,10 @@ import time
 
 from rag.store import Store
 from rag.routing import (is_metadata_question, is_freshness_question,
+                         is_version_lookup_question, extract_symbol,
                          library_for_question)
+from rag import version_archaeology
+from configs import registry
 from rag.retrieval import (retrieve, detect_libraries, candidate_pool, _DOTTED)
 from rag.ranking import rerank
 from rag.metadata_answers import answer_metadata, answer_freshness
@@ -25,12 +28,27 @@ from configs.settings import TOP_K, RERANK_MIN_SCORE, MAX_DISTANCE
 
 
 def _deterministic(question: str, libraries: list[str] | None):
-    """Return (library, result_dict) for metadata/freshness questions, else (None, None)."""
+    """Return (library, result_dict) for metadata/freshness/version questions.
+
+    result_dict carries a "mode" so callers don't re-derive the route. Version
+    lookup is checked first (it requires a concrete symbol, so it won't shadow a
+    plain "which version am I using").
+    """
     lib = libraries[0] if libraries else library_for_question(question)
+    if is_version_lookup_question(question, lib):
+        sym = extract_symbol(question, lib)
+        # Named library wins; otherwise search every configured library so an
+        # unqualified symbol (e.g. "scaled_dot_product_attention") still resolves.
+        cands = libraries or detect_libraries(question) or registry.libraries()
+        res = version_archaeology.answer_question(question, cands, sym)
+        res["mode"] = "version"
+        return res.get("library") or lib, res
     if is_freshness_question(question):
-        return lib, answer_freshness(question, lib)
+        res = answer_freshness(question, lib); res["mode"] = "metadata"
+        return lib, res
     if is_metadata_question(question):
-        return lib, answer_metadata(question, lib)
+        res = answer_metadata(question, lib); res["mode"] = "metadata"
+        return lib, res
     return None, None
 
 
@@ -40,7 +58,6 @@ def answer_question(question: str, store: Store, libraries: list[str] | None = N
     rq = retrieval_question or question
     lib, res = _deterministic(rq, libraries)
     if res is not None:
-        res["mode"] = "metadata"
         res["detected_libraries"] = [lib]
         return res
 
@@ -59,7 +76,7 @@ def answer_question_stream(question: str, store: Store,
     rq = retrieval_question or question
     lib, res = _deterministic(rq, libraries)
     if res is not None:
-        yield {"type": "meta", "mode": "metadata", "detected_libraries": [lib]}
+        yield {"type": "meta", "mode": res["mode"], "detected_libraries": [lib]}
         yield {"type": "token", "text": res["answer"]}
         yield {"type": "sources", "sources": res["sources"]}
         return
@@ -87,8 +104,8 @@ def simple_answer(question, store, libraries=None, retrieval_question=None,
     rq = retrieval_question or question
     lib, det = _deterministic(rq, libraries)
     if det is not None:
-        det.update({"mode": "metadata", "detected_libraries": [lib],
-                    "task_type": "freshness_or_metadata", "trace_id": None,
+        det.update({"detected_libraries": [lib],
+                    "task_type": det["mode"], "trace_id": None,
                     "trace_summary": None})
         return det
 
@@ -142,8 +159,8 @@ def _simple_answer_stream(question, store, libraries=None, retrieval_question=No
     rq = retrieval_question or question
     lib, det = _deterministic(rq, libraries)
     if det is not None:
-        yield {"type": "meta", "mode": "metadata", "detected_libraries": [lib],
-               "task_type": "freshness_or_metadata"}
+        yield {"type": "meta", "mode": det["mode"], "detected_libraries": [lib],
+               "task_type": det["mode"]}
         yield {"type": "token", "text": det["answer"]}
         yield {"type": "sources", "sources": det["sources"]}
         return

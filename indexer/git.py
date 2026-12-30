@@ -3,6 +3,7 @@
 All update operations are safe: we never discard local changes. Callers must
 check is_dirty() before updating a working tree.
 """
+import re
 import subprocess
 from pathlib import Path
 
@@ -91,3 +92,37 @@ def diff_doc_files(repo_dir: str | Path, old: str, new: str,
         else:
             changes.append({"status": status[0], "path": parts[1], "old_path": None})
     return changes
+
+
+_SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+
+
+def stable_release_tags(repo_dir: str | Path) -> list[tuple[tuple[int, int, int], str]]:
+    """Stable release tags, ascending. Returns [((major,minor,patch), tag_name), …].
+
+    Pre-releases (rc/alpha/beta/dev, anything with a suffix) are excluded — a user
+    asking "which version introduced X" wants a shipped release, not v2.0.0-rc3.
+    """
+    out, ok = _run(repo_dir, ["tag"])
+    if not ok or not out:
+        return []
+    found = []
+    for name in out.splitlines():
+        m = _SEMVER.match(name.strip())
+        if m:
+            found.append(((int(m[1]), int(m[2]), int(m[3])), name.strip()))
+    found.sort()
+    return found
+
+
+def grep_count_at(repo_dir: str | Path, ref: str, pattern: str,
+                  pathspecs: list[str] | None = None) -> int:
+    """How many files match `pattern` (extended regex, case-insensitive) in `ref`'s
+    tree. Reads the tree directly — no checkout. Returns 0 on any error/no match."""
+    args = ["grep", "-l", "-I", "-i", "-E", pattern, ref]
+    if pathspecs:
+        args += ["--", *pathspecs]
+    out, ok = _run(repo_dir, args)
+    if not ok or not out:
+        return 0
+    return len(out.splitlines())
