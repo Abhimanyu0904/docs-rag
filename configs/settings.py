@@ -67,6 +67,7 @@ RERANK_WEIGHT = 0.62        # weight on (normalized) cross-encoder score
 DENSE_WEIGHT = 0.30         # weight on (normalized) dense/vector score
 BM25_WEIGHT = 0.08          # weight on (normalized) BM25 score (rescue, not dominate)
 PATH_BOOST = 0.10           # small bump when a query word matches the file name
+SYMBOL_BOOST = 0.12         # bump an API chunk when the query names its function/class
 
 # Answer modes. Simple = fast normal RAG (default path). Thinking = deterministic
 # multi-aspect retrieval for complex tasks (still ONE generation call, no LLM judge).

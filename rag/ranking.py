@@ -21,7 +21,7 @@ from functools import lru_cache
 
 from sentence_transformers import CrossEncoder
 from configs.settings import (RERANK_MODEL, RERANK_WEIGHT, DENSE_WEIGHT,
-                              BM25_WEIGHT, PATH_BOOST)
+                              BM25_WEIGHT, PATH_BOOST, SYMBOL_BOOST)
 
 
 @lru_cache(maxsize=1)
@@ -80,6 +80,30 @@ def _path_boost(query: str, file_path: str) -> float:
     return PATH_BOOST if any(t in q for t in toks) else 0.0
 
 
+def _symbol_boost(query: str, symbol: str | None) -> float:
+    """Bump an API chunk when the query names its function/class.
+
+    Prose queries like 'how do I clip gradients' name no dotted symbol, so the
+    exact-symbol pin never fires and the terse docstring loses rank-1 to prose.
+    Leaf of 'torch.nn.utils.clip_grad_norm_' is [clip, grad, norm]; a query word
+    that prefix-matches a token (either direction, len>=3) counts, so 'clip
+    gradients' matches clip + grad(ients). Full boost when the query names the
+    whole symbol (all tokens) or at least two of them; half for a single token.
+    """
+    if not symbol:
+        return 0.0
+    leaf = symbol.rsplit(".", 1)[-1].lower()
+    toks = [t for t in re.split(r"[._\-]+", leaf) if len(t) >= 3]
+    if not toks:
+        return 0.0
+    qwords = [w for w in re.split(r"\W+", query.lower()) if len(w) >= 3]
+    matched = sum(1 for t in toks
+                  if any(w.startswith(t) or t.startswith(w) for w in qwords))
+    if matched == len(toks) or matched >= 2:
+        return SYMBOL_BOOST
+    return SYMBOL_BOOST * 0.5 if matched == 1 else 0.0
+
+
 def _blend_order(query: str, hits: list[dict], top_k: int, min_score: float,
                  keep_ids: set | None = None) -> list[dict]:
     """Gate on cross-encoder score, order by blended score. Pure (no model)."""
@@ -100,7 +124,8 @@ def _blend_order(query: str, hits: list[dict], top_k: int, min_score: float,
     for h, nr, nd, nb in zip(survivors, norm_rerank, norm_dense, norm_bm25):
         h["blended_score"] = round(
             RERANK_WEIGHT * nr + DENSE_WEIGHT * nd + BM25_WEIGHT * nb
-            + _path_boost(query, h["meta"].get("file_path", "")), 4)
+            + _path_boost(query, h["meta"].get("file_path", ""))
+            + _symbol_boost(query, h["meta"].get("symbol")), 4)
 
     exact.sort(key=lambda h: h["blended_score"], reverse=True)
     rest.sort(key=lambda h: h["blended_score"], reverse=True)
