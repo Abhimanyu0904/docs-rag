@@ -9,14 +9,31 @@ from configs.settings import ROOT
 from configs import registry
 
 
-def test_presence_pattern_gates_bare_leaf_by_distinctiveness():
-    # Distinctive (underscored) leaf -> module-blind bare-leaf branch allowed.
-    assert "^[[:space:]]*" in va._presence_pattern(
-        "torch.nn.functional.scaled_dot_product_attention")
-    # Short, common leaf -> no bare-leaf branch (would collide across modules).
-    assert "^[[:space:]]*" not in va._presence_pattern("torch.special.expm1")
-    # The dotted path is always matchable.
-    assert "torch\\.special\\.expm1" in va._presence_pattern("torch.special.expm1")
+def test_module_specs_targets_the_resolving_module_file():
+    leaf, specs = va._module_specs(
+        "torch.nn.functional.scaled_dot_product_attention", "torch")
+    assert leaf == "scaled_dot_product_attention"
+    assert "torch/nn/functional.py" in specs
+    assert "torch/nn/functional/__init__.py" in specs
+    # A bare leaf resolves against the package's top-level module.
+    leaf, specs = va._module_specs("APIRouter", "fastapi")
+    assert leaf == "APIRouter"
+    assert "fastapi/__init__.py" in specs and "src/fastapi/__init__.py" in specs
+
+
+def test_module_pattern_trusts_bare_ref_only_for_classlike_names():
+    # CamelCase class -> any bare reference in the module file counts (catches
+    # multi-line parenthesized re-exports).
+    assert "|(^|[^A-Za-z0-9_.])LoraConfig" in va._module_pattern("LoraConfig")
+    # lowercase function -> must be def/class/export, no bare-reference branch.
+    assert "(^|[^A-Za-z0-9_.])compile" not in va._module_pattern("compile")
+    assert "(def|class) compile" in va._module_pattern("compile")
+
+
+def test_patterns_have_no_backslash_b():
+    # git grep -E (POSIX ERE) does not support \b; a stray one matches nothing.
+    assert r"\b" not in va._module_pattern("scaled_dot_product_attention")
+    assert r"\b" not in va._docs_pattern("torch.compile")
 
 
 def test_binary_search_finds_first_present_tag(monkeypatch):
@@ -51,17 +68,29 @@ def test_no_tags_message(monkeypatch, tmp_path):
     assert r["status"] == "no_tags"
 
 
-# --- integration: real pytorch clone, skipped if absent ---
-_PT = (ROOT / "pytorch" / ".git").exists()
+# --- integration: real clones, skipped unless the clone has release tags ---
+def _has_tags(lib):
+    cfg = registry.config_for(lib)
+    if not cfg:
+        return False
+    d = (ROOT / cfg["local_path"]).resolve()
+    return (d / ".git").exists() and bool(git.stable_release_tags(d))
 
 
-@pytest.mark.skipif(not _PT, reason="pytorch clone with tags not present")
+@pytest.mark.skipif(not _has_tags("pytorch"), reason="pytorch tags not present")
 def test_torch_compile_introduced_in_2_0():
     r = va.find_symbol_version("pytorch", "torch.compile")
     assert r["status"] == "found" and r["introduced_in"] == "v2.0.0"
 
 
-@pytest.mark.skipif(not _PT, reason="pytorch clone with tags not present")
+@pytest.mark.skipif(not _has_tags("pytorch"), reason="pytorch tags not present")
 def test_nonexistent_symbol_not_found():
     r = va.find_symbol_version("pytorch", "torch.frobnicate_nonexistent_xyz")
     assert r["status"] == "not_found"
+
+
+@pytest.mark.skipif(not _has_tags("peft"), reason="peft tags not present")
+def test_peft_lora_config_is_early_top_level_export():
+    # LoraConfig has been importable as peft.LoraConfig since the first release.
+    r = va.find_symbol_version("peft", "peft.LoraConfig")
+    assert r["status"] == "found" and r["introduced_in"].endswith("0.0.1")
