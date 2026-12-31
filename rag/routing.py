@@ -156,6 +156,67 @@ def is_version_lookup_question(q: str, library: str | None = None) -> bool:
             and extract_symbol(q, library) is not None)
 
 
+# "What does <lib> require / depend on / work with?" — answered from the packaging
+# file at a tag (rag.dependency_info), not repos.json. Patterns are deliberately
+# specific to *packaging* dependencies so they don't swallow usage questions about
+# a framework's own "dependency injection" feature (e.g. FastAPI's Depends).
+_DEP_PATTERNS = [
+    r"\bdepend(s|ed)? on\b",
+    r"\bdependenc(y|ies) (of|for)\b",
+    r"\b(runtime|package|pip|install\w*) (dependenc(y|ies)|requirements?)\b",
+    r"\brequirements? (of|for|to install)\b",
+    r"\bcompatib\w*\b",
+    r"\bwork(s)? with\b",
+    r"\bversion of\b.*\b(need|require|depend|work|use)\b",
+    r"\bwhat (does|do) .*(need|require|depend)\b",
+]
+# Usage/how-to framing is a RAG question, never a packaging-deps lookup.
+_DEP_USAGE_GUARD = re.compile(r"\bhow\b|\bexample\b|show me|write (me )?code")
+_DEP_STOPWORDS = {"a", "the", "any", "it", "this", "that", "to", "use", "run",
+                  "them", "something", "anything", "install", "installing"}
+
+
+def parse_dependency_query(q: str) -> dict | None:
+    """(subject library, dependency-or-None, version-or-None) for a deps question.
+
+    'what does peft require'            -> subject peft
+    'does peft work with torch'         -> subject peft, dependency torch
+    'what version of torch does peft need' -> subject peft, dependency torch
+    'is fastapi compatible with pydantic 2' -> subject fastapi, dep pydantic, ver 2
+    """
+    ql = q.lower()
+    libs = detect_libraries(q)
+    if not libs:
+        return None
+    verm = re.search(r"\b(\d+\.\d+(?:\.\d+)?)\b", ql)
+    version = verm.group(1) if verm else None
+
+    dep = None
+    depm = re.search(r"(?:works? with|compatible with|depends? on|needs?|"
+                     r"requires?|supports?)\s+(?:the\s+)?([a-z][a-z0-9_.\-]{1,30})", ql)
+    if depm:
+        dep = depm.group(1)
+    ofm = re.search(r"version of\s+([a-z][a-z0-9_.\-]{1,30})", ql)
+    if ofm:
+        dep = ofm.group(1)
+
+    # Subject = a configured library that is NOT the dependency's own library.
+    dep_libs = detect_libraries(dep) if dep else []
+    rest = [l for l in libs if l not in dep_libs]
+    subject = rest[0] if rest else libs[0]
+
+    if dep in _DEP_STOPWORDS or (dep and subject in detect_libraries(dep)):
+        dep = None
+    return {"subject": subject, "dependency": dep, "version": version}
+
+
+def is_dependency_question(q: str) -> bool:
+    ql = q.lower()
+    if _DEP_USAGE_GUARD.search(ql):
+        return False
+    return _any(_DEP_PATTERNS, ql) and parse_dependency_query(q) is not None
+
+
 def is_metadata_question(q: str) -> bool:
     return _any(_META_PATTERNS, q.lower())
 
@@ -186,6 +247,8 @@ def predicted_mode(q: str, library: str | None = None) -> str:
     """
     if is_version_lookup_question(q, library):
         return "version"
+    if is_dependency_question(q):
+        return "dependency"
     if is_freshness_question(q) or is_metadata_question(q):
         return "metadata"
     return "rag"

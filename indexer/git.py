@@ -44,10 +44,19 @@ def is_dirty(repo_dir: str | Path) -> bool:
 
 def fetch(repo_dir: str | Path, remote: str = "origin",
           branch: str | None = None) -> tuple[bool, str]:
-    """git fetch <remote> [branch]. Returns (ok, message)."""
-    args = ["fetch", remote] + ([branch] if branch else [])
+    """git fetch --tags <remote> [branch]. Returns (ok, message).
+
+    --tags keeps release tags current so version archaeology stays accurate as new
+    versions ship (no effect on a still-shallow clone, which has no tag trees)."""
+    args = ["fetch", "--tags", remote] + ([branch] if branch else [])
     out, ok = _run(repo_dir, args)
     return ok, (out or "")
+
+
+def show_file(repo_dir: str | Path, ref: str, path: str) -> str | None:
+    """Contents of `path` at `ref` without a checkout (git show ref:path)."""
+    out, ok = _run(repo_dir, ["show", f"{ref}:{path}"])
+    return out if ok else None
 
 
 def remote_commit(repo_dir: str | Path, remote: str = "origin",
