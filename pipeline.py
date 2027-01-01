@@ -13,11 +13,8 @@ Defaults reproduce the pre-memory behavior exactly.
 import time
 
 from rag.store import Store
-from rag.routing import (is_metadata_question, is_freshness_question,
-                         is_version_lookup_question, extract_symbol,
-                         is_dependency_question, parse_dependency_query,
-                         is_environment_check, is_compat_question,
-                         parse_compat_query, is_missing_module_question,
+from rag.routing import (predicted_mode, is_freshness_question, extract_symbol,
+                         parse_dependency_query, parse_compat_query,
                          parse_missing_module, library_for_question)
 from rag import version_archaeology, dependency_info
 from configs import registry
@@ -31,49 +28,47 @@ from configs.settings import TOP_K, RERANK_MIN_SCORE, MAX_DISTANCE
 
 
 def _deterministic(question: str, libraries: list[str] | None):
-    """Return (library, result_dict) for metadata/freshness/version questions.
+    """Return (library, result_dict) for a non-RAG question, else (None, None).
 
-    result_dict carries a "mode" so callers don't re-derive the route. Version
-    lookup is checked first (it requires a concrete symbol, so it won't shadow a
-    plain "which version am I using").
+    `predicted_mode` is the single source of truth for the route and its order;
+    this just dispatches each mode to its handler. result_dict carries that "mode"
+    so callers don't re-derive it. (predicted_mode folds freshness into
+    "metadata"; we split them back here only to pick the right answerer.)
     """
     lib = libraries[0] if libraries else library_for_question(question)
-    if is_compat_question(question):
+    mode = predicted_mode(question, lib)
+
+    if mode == "rag":
+        return None, None
+    if mode == "compat":
         cq = parse_compat_query(question)
         res = dependency_info.answer_compatible(cq["subject"], cq["dependency"],
                                                 cq["dep_version"])
-        res["mode"] = "compat"
-        return res.get("library") or cq["subject"], res
-    if is_missing_module_question(question):
+        lib = res.get("library") or cq["subject"]
+    elif mode == "missing_module":
         res = dependency_info.answer_missing_module(parse_missing_module(question))
-        res["mode"] = "missing_module"
-        return res.get("library") or lib, res
-    if is_version_lookup_question(question, lib):
+        lib = res.get("library") or lib
+    elif mode == "version":
         sym = extract_symbol(question, lib)
         # Named library wins; otherwise search every configured library so an
         # unqualified symbol (e.g. "scaled_dot_product_attention") still resolves.
         cands = libraries or detect_libraries(question) or registry.libraries()
         res = version_archaeology.answer_question(question, cands, sym)
-        res["mode"] = "version"
-        return res.get("library") or lib, res
-    if is_environment_check(question):
+        lib = res.get("library") or lib
+    elif mode == "environment":
         dq = parse_dependency_query(question)
         res = dependency_info.answer_environment(dq["subject"], dq["version"])
-        res["mode"] = "environment"
-        return res.get("library") or dq["subject"], res
-    if is_dependency_question(question):
+        lib = res.get("library") or dq["subject"]
+    elif mode == "dependency":
         dq = parse_dependency_query(question)
         res = dependency_info.answer_question(dq["subject"], dq["dependency"],
                                               dq["version"])
-        res["mode"] = "dependency"
-        return res.get("library") or dq["subject"], res
-    if is_freshness_question(question):
-        res = answer_freshness(question, lib); res["mode"] = "metadata"
-        return lib, res
-    if is_metadata_question(question):
-        res = answer_metadata(question, lib); res["mode"] = "metadata"
-        return lib, res
-    return None, None
+        lib = res.get("library") or dq["subject"]
+    else:  # "metadata" — freshness or repo/installed metadata
+        res = answer_freshness(question, lib) if is_freshness_question(question) \
+            else answer_metadata(question, lib)
+    res["mode"] = mode
+    return lib, res
 
 
 def answer_question(question: str, store: Store, libraries: list[str] | None = None,
