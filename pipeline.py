@@ -17,7 +17,8 @@ from rag.routing import (is_metadata_question, is_freshness_question,
                          is_version_lookup_question, extract_symbol,
                          is_dependency_question, parse_dependency_query,
                          is_environment_check, is_compat_question,
-                         parse_compat_query, library_for_question)
+                         parse_compat_query, is_missing_module_question,
+                         parse_missing_module, library_for_question)
 from rag import version_archaeology, dependency_info
 from configs import registry
 from rag.retrieval import (retrieve, detect_libraries, candidate_pool, _DOTTED)
@@ -43,6 +44,10 @@ def _deterministic(question: str, libraries: list[str] | None):
                                                 cq["dep_version"])
         res["mode"] = "compat"
         return res.get("library") or cq["subject"], res
+    if is_missing_module_question(question):
+        res = dependency_info.answer_missing_module(parse_missing_module(question))
+        res["mode"] = "missing_module"
+        return res.get("library") or lib, res
     if is_version_lookup_question(question, lib):
         sym = extract_symbol(question, lib)
         # Named library wins; otherwise search every configured library so an

@@ -280,6 +280,20 @@ def is_compat_question(q: str) -> bool:
     return parse_compat_query(q) is not None
 
 
+# "ModuleNotFoundError: No module named 'X'" — is X a dependency of an indexed
+# library, and which version? Answered from packaging, not RAG.
+_MISSING_MODULE = re.compile(r"no module named ['\"]?([A-Za-z_][\w.]*)", re.I)
+
+
+def parse_missing_module(q: str) -> str | None:
+    m = _MISSING_MODULE.search(q)
+    return m.group(1).split(".")[0] if m else None  # top-level package
+
+
+def is_missing_module_question(q: str) -> bool:
+    return parse_missing_module(q) is not None
+
+
 def is_metadata_question(q: str) -> bool:
     return _any(_META_PATTERNS, q.lower())
 
@@ -310,6 +324,8 @@ def predicted_mode(q: str, library: str | None = None) -> str:
     """
     if is_compat_question(q):
         return "compat"
+    if is_missing_module_question(q):
+        return "missing_module"
     if is_version_lookup_question(q, library):
         return "version"
     if is_environment_check(q):

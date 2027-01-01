@@ -116,6 +116,15 @@ venv/bin/python -m scripts.deps compat peft torch 1.10   # ...for torch 1.10
 venv/bin/python -m scripts.ask "which version of peft works with torch 2.5?"
 ```
 
+**Paste the error.** Tracebacks route straight to the right lookup:
+
+```bash
+venv/bin/python -m scripts.ask "AttributeError: module 'torch' has no attribute 'compile'"
+# → torch.compile first appears in pytorch v2.0.0 …
+venv/bin/python -m scripts.ask "ModuleNotFoundError: No module named 'accelerate'"
+# → accelerate is a runtime dependency of peft; pip install 'accelerate>=0.21.0'
+```
+
 Version/dependency data stays current: `scripts.refresh` now also fetches git
 tags, and `scripts.fetch_tags` deepens a shallow clone's tag history on demand.
 
@@ -194,7 +203,7 @@ venv/bin/uvicorn app.api:app --port 8000     # then open http://localhost:8000/
 ```
 
 It streams answers token-by-token, shows a mode badge (rag / metadata / version /
-dependency / environment / compat) and the detected
+dependency / environment / compat / missing-module) and the detected
 libraries, renders clickable **commit- and line-pinned** GitHub citations, and has a
 library filter (All / per-library) plus example chips. Shareable deep links:
 `http://localhost:8000/?q=how%20do%20I%20save%20a%20model&lib=pytorch` auto-runs the query.

@@ -113,6 +113,26 @@ def test_compatible_versions_picks_newest_satisfying(monkeypatch):
     assert di.compatible_versions("peft", "torch", "1.0")["status"] == "none"
 
 
+# --- missing module: "No module named X" ---
+def test_missing_module_routes_and_resolves():
+    assert predicted_mode("ModuleNotFoundError: No module named 'accelerate'") == "missing_module"
+    # a real error-attribute question is NOT a missing-module question
+    assert predicted_mode("module 'torch' has no attribute 'compile'") == "version"
+
+
+def test_dependency_source_finds_provider(monkeypatch):
+    monkeypatch.setattr(di.registry, "libraries", lambda: ["peft", "fastapi"])
+    monkeypatch.setattr(di, "requirements", lambda lib, v=None: {
+        "peft": {"status": "found", "requirements": ["torch>=1.13.0", "accelerate>=0.21.0"]},
+        "fastapi": {"status": "found", "requirements": ["starlette>=0.40"]},
+    }[lib])
+    r = di.dependency_source("accelerate")
+    assert r["status"] == "found"
+    assert [p["library"] for p in r["providers"]] == ["peft"]
+    assert r["providers"][0]["match"] == "accelerate>=0.21.0"
+    assert di.dependency_source("requests")["status"] == "unknown"
+
+
 def test_check_environment_evaluates_specifiers(monkeypatch):
     # A library whose only dep is satisfied by the installed 'packaging'.
     monkeypatch.setattr(di, "requirements", lambda lib, v=None: {

@@ -228,6 +228,35 @@ def compatible_versions(library: str, dependency: str,
             "newest_constraint": newest_constraint, "scan_limit": len(tags)}
 
 
+def dependency_source(module: str, libraries: list[str] | None = None) -> dict:
+    """Which indexed library declares `module` as a runtime dependency (and with
+    what bound). Answers "ModuleNotFoundError: No module named 'X'" — is X
+    something one of my libraries needs, and which version?"""
+    mod = module.lower().replace("_", "-")
+    libs = libraries or registry.libraries()
+    providers = []
+    for lib in libs:
+        res = requirements(lib)  # latest
+        if res["status"] != "found":
+            continue
+        for r in res["requirements"]:
+            name = re.split(r"[<>=!~;\[ (]", r, maxsplit=1)[0].strip().lower().replace("_", "-")
+            if name == mod:
+                providers.append({"library": lib, "match": r})
+                break
+    return {"status": "found" if providers else "unknown",
+            "module": module, "providers": providers}
+
+
+def answer_missing_module(module: str) -> dict:
+    """Deterministic "No module named X" answer ({answer, sources} shape)."""
+    res = dependency_source(module)
+    lib = res["providers"][0]["library"] if res["providers"] else None
+    ref = requirements(lib).get("ref") if lib else None
+    return {"answer": explain(res), "library": lib,
+            "sources": _dep_source(lib, ref) if lib else [], "missing_module": res}
+
+
 def answer_compatible(library: str, dependency: str,
                       dep_version: str | None) -> dict:
     """Deterministic "which version works with" answer ({answer, sources} shape)."""
@@ -269,6 +298,17 @@ def explain(result: dict) -> str:
     s = result.get("status")
     if s in ("error", "no_version", "not_found", "no_packaging", "no_tags"):
         return result["message"]
+    if "providers" in result:  # dependency_source / missing-module result
+        mod = result["module"]
+        if not result["providers"]:
+            libs = ", ".join(registry.libraries())
+            return (f"`{mod}` is not a declared runtime dependency of the indexed "
+                    f"libraries ({libs}). It may be an indirect dependency, or its "
+                    f"import name may differ from its package name.")
+        first = result["providers"][0]
+        who = ", ".join(p["library"] for p in result["providers"])
+        return (f"`{mod}` is a runtime dependency of **{who}** — it requires "
+                f"`{first['match']}`. Install it: `pip install '{first['match']}'`.")
     if s in ("found", "none", "no_dependency") and "dependency" in result:
         lib, dep = result["library"], result["dependency"]
         dv = result.get("dep_version")
