@@ -92,6 +92,13 @@ def test_parse_compat_query_extracts_subject_dep_version():
     assert parse_compat_query("how do I use torch with peft?") is None
 
 
+def test_compat_followup_uses_the_new_version_not_the_context():
+    # The rewriter prepends the prior turn ("torch 2.5"); the follow-up's 1.10 wins.
+    rw = ("In the context of: which version of peft works with torch 2.5 "
+          "(libraries: peft), what about torch 1.10?")
+    assert parse_compat_query(rw)["dep_version"] == "1.10"
+
+
 def test_compatible_versions_picks_newest_satisfying(monkeypatch):
     # Three fake releases with rising torch floors; target 1.10 → newest match is 0.1.
     fake = {

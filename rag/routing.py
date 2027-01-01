@@ -280,8 +280,10 @@ def parse_compat_query(q: str) -> dict | None:
     dep = dm.group(1) if dm else None
     if not dep or dep in _DEP_STOPWORDS or subject in detect_libraries(dep):
         return None
-    vm = re.search(r"\b(\d+(?:\.\d+){0,2})\b", right)
-    return {"subject": subject, "dependency": dep, "dep_version": vm.group(1) if vm else None}
+    # Last number wins: a follow-up rewrite prepends the prior turn's "torch 2.5",
+    # but the user's new "what about 1.10?" comes later and is what they mean.
+    vers = re.findall(r"\b(\d+(?:\.\d+){0,2})\b", right)
+    return {"subject": subject, "dependency": dep, "dep_version": vers[-1] if vers else None}
 
 
 def is_compat_question(q: str) -> bool:
