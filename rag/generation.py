@@ -32,6 +32,21 @@ NOT_FOUND = "I couldn't find this in the indexed documentation."
 NO_SUPPORT = (NOT_FOUND +
               " The retrieved documentation did not contain enough support "
               "for this.")
+LLM_UNREACHABLE = (
+    "⚠️ The local LLM (Ollama) isn't reachable, so I can't generate a written "
+    "answer right now. Start it with `ollama serve` and make sure the model is "
+    f"pulled (`ollama pull {LLM_MODEL}`). Retrieval still works — the most relevant "
+    "documentation is listed below.")
+
+
+def _chat(user: str, stream: bool):
+    return ollama.chat(
+        model=LLM_MODEL,
+        messages=[{"role": "system", "content": SYSTEM},
+                  {"role": "user", "content": user}],
+        options={"temperature": 0.1, "num_ctx": NUM_CTX},
+        keep_alive=OLLAMA_KEEP_ALIVE, stream=stream,
+    )
 
 
 def build_context_block(conversation_context: str) -> str:
@@ -85,13 +100,10 @@ def answer(question: str, hits: list[dict], context: str = "") -> dict:
 
     user = USER_TMPL.format(context=build_context_block(context), question=question,
                             excerpts=build_excerpts(hits, PROMPT_EXCERPT_CHARS))
-    resp = ollama.chat(
-        model=LLM_MODEL,
-        messages=[{"role": "system", "content": SYSTEM},
-                  {"role": "user", "content": user}],
-        options={"temperature": 0.1, "num_ctx": NUM_CTX},
-        keep_alive=OLLAMA_KEEP_ALIVE,
-    )
+    try:
+        resp = _chat(user, stream=False)
+    except Exception:  # Ollama down/unreachable — degrade to retrieval, don't crash.
+        return {"answer": LLM_UNREACHABLE, "sources": _sources(hits), "llm_error": True}
     text = resp["message"]["content"].strip()
 
     # If the model couldn't answer, don't attach citations that don't support it.
@@ -115,17 +127,15 @@ def stream_answer(question: str, hits: list[dict], context: str = ""):
     user = USER_TMPL.format(context=build_context_block(context), question=question,
                             excerpts=build_excerpts(hits, PROMPT_EXCERPT_CHARS))
     acc = ""
-    for part in ollama.chat(
-        model=LLM_MODEL,
-        messages=[{"role": "system", "content": SYSTEM},
-                  {"role": "user", "content": user}],
-        options={"temperature": 0.1, "num_ctx": NUM_CTX},
-        keep_alive=OLLAMA_KEEP_ALIVE,
-        stream=True,
-    ):
-        tok = part.get("message", {}).get("content", "")
-        if tok:
-            acc += tok
-            yield {"type": "token", "text": tok}
+    try:
+        for part in _chat(user, stream=True):
+            tok = part.get("message", {}).get("content", "")
+            if tok:
+                acc += tok
+                yield {"type": "token", "text": tok}
+    except Exception:  # Ollama down/unreachable (possibly mid-stream) — degrade.
+        yield {"type": "token", "text": ("\n\n" if acc else "") + LLM_UNREACHABLE}
+        yield {"type": "sources", "sources": _sources(hits)}
+        return
     sources = [] if _is_not_found(acc) else _sources(hits)
     yield {"type": "sources", "sources": sources}

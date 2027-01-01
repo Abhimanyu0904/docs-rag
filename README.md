@@ -25,6 +25,11 @@ ollama pull qwen2.5:14b
 
 The PyTorch repo must be cloned at `./pytorch` (already done).
 
+If Ollama isn't running, the deterministic routes (metadata, version, dependency,
+environment, compat, missing-module) still work, and doc questions degrade
+gracefully: you get a clear "start Ollama" message plus the retrieved sources
+instead of an error.
+
 ## Index
 
 ```bash
