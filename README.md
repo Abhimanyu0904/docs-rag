@@ -1,8 +1,11 @@
 # Docs RAG — local, citation-first
 
 A fully **local** RAG assistant over library documentation, sourced from each
-library's GitHub repo. Phase 1 indexes **PyTorch** docs from a local clone and
-answers questions with commit-pinned GitHub citations.
+library's GitHub repo. It indexes **PyTorch, FastAPI, and PEFT** docs from local
+clones and answers questions with commit-pinned GitHub citations — plus a
+deterministic **dependency-troubleshooting** layer: which release introduced an
+API, what a given version requires, and whether your installed environment
+satisfies it. All local, no API keys.
 
 No API keys required:
 - **Embeddings:** `BAAI/bge-small-en-v1.5` via sentence-transformers (local)
@@ -62,6 +65,49 @@ It distinguishes three things: the **indexed repo** version (Git clone at
 `./pytorch`), the **installed package** version (`torch` in this venv), and the
 **latest public release** (not fetched — local only).
 
+## Dependency troubleshooting
+
+The biggest use case: the version/compatibility questions that LLMs guess at.
+These are answered **deterministically** from the cloned repos' git history and
+packaging files — no LLM, no hallucinated version numbers — and routed
+automatically (no flag needed), so the web UI and CLI answer them the same way.
+
+**1. Which release introduced an API?** (`rag/version_archaeology.py`) — binary-
+searches the repo's stable release tags for the absent→present transition of a
+symbol, detecting it from the module's own `def`/`class`/`__all__` rather than
+docs, so it's accurate across libraries. Ambiguous short names return "not found"
+instead of a wrong guess.
+
+```bash
+venv/bin/python -m scripts.which_version torch.compile     # → introduced in v2.0.0
+venv/bin/python -m scripts.which_version peft LoraConfig
+venv/bin/python -m scripts.ask "which version of pytorch added torch.compile?"
+```
+
+**2. What does a version require?** (`rag/dependency_info.py`) — reads declared
+runtime dependencies from `pyproject.toml` (`[project].dependencies`) or
+`setup.py` (`install_requires`) at the matching release tag via `git show`.
+
+```bash
+venv/bin/python -m scripts.deps peft                 # all runtime deps at latest
+venv/bin/python -m scripts.deps peft torch 0.10      # does peft 0.10 need torch? which?
+venv/bin/python -m scripts.ask "does fastapi depend on pydantic?"
+```
+
+**3. Will it work in *my* environment?** — compares a library's requirements at a
+version against what's actually installed here (`importlib.metadata` + `packaging`
+for correct specifier evaluation), reporting exactly what's missing or out of
+range.
+
+```bash
+venv/bin/python -m scripts.check_env peft
+# → "not fully compatible (8/10): accelerate not installed (needs accelerate>=0.21.0)"
+venv/bin/python -m scripts.ask "is my environment compatible with peft?"
+```
+
+Version/dependency data stays current: `scripts.refresh` now also fetches git
+tags, and `scripts.fetch_tags` deepens a shallow clone's tag history on demand.
+
 ## Evaluating quality
 
 A golden set (`tests/eval_questions.yaml`) + runner measure the system so changes
@@ -96,7 +142,7 @@ fields in repos.yaml can be tweaked by hand.)
 ## Multiple libraries
 
 The system indexes any number of GitHub-hosted doc sets, configured in
-`configs/repos.yaml`. Currently **PyTorch** and **FastAPI**. A query routes to the
+`configs/repos.yaml`. Currently **PyTorch**, **FastAPI**, and **PEFT**. A query routes to the
 right library by aliases (and stays isolated to it); a query that names none searches
 all of them. Adding a library is config-only:
 
@@ -136,7 +182,8 @@ venv/bin/uvicorn app.api:app --port 8000     # then open http://localhost:8000/
 # if port 8000 is busy: --port 8011
 ```
 
-It streams answers token-by-token, shows a mode badge (rag/metadata) and the detected
+It streams answers token-by-token, shows a mode badge (rag / metadata / version /
+dependency / environment) and the detected
 libraries, renders clickable **commit- and line-pinned** GitHub citations, and has a
 library filter (All / per-library) plus example chips. Shareable deep links:
 `http://localhost:8000/?q=how%20do%20I%20save%20a%20model&lib=pytorch` auto-runs the query.
