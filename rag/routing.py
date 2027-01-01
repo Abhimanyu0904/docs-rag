@@ -217,6 +217,25 @@ def is_dependency_question(q: str) -> bool:
     return _any(_DEP_PATTERNS, ql) and parse_dependency_query(q) is not None
 
 
+# "Will <lib> work in MY environment / do I have what it needs?" — compares the
+# library's declared requirements against what's installed here. Requires an
+# explicit environment signal so it doesn't swallow "what version do I have"
+# (metadata) or usage questions.
+_ENV_PATTERNS = [
+    r"\bcompatible with my\b",
+    r"\bmy (environment|env|setup|venv)\b",   # NOT "my installed version" (metadata)
+    r"\bin my (environment|env|setup|venv)\b",
+    r"\bwork(s)? (here|for me|in my|with my)\b",
+    r"\bcheck my (environment|env|setup|dependenc\w+|install\w*)\b",
+    r"\bdo i have (everything|what|the (right|correct))\b",
+    r"\bis my .*(compatible|ready|set up) (with|for)\b",
+]
+
+
+def is_environment_check(q: str) -> bool:
+    return _any(_ENV_PATTERNS, q.lower()) and parse_dependency_query(q) is not None
+
+
 def is_metadata_question(q: str) -> bool:
     return _any(_META_PATTERNS, q.lower())
 
@@ -247,6 +266,8 @@ def predicted_mode(q: str, library: str | None = None) -> str:
     """
     if is_version_lookup_question(q, library):
         return "version"
+    if is_environment_check(q):
+        return "environment"
     if is_dependency_question(q):
         return "dependency"
     if is_freshness_question(q) or is_metadata_question(q):

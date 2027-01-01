@@ -145,7 +145,8 @@ def run_case(case: EvalCase, store: Store, generate_rag: bool,
 
     # --- generation (optional) ---
     answer, sources, source_texts = None, [], []
-    if r.predicted_mode in ("metadata", "version", "dependency") and generate_metadata:
+    if r.predicted_mode in ("metadata", "version", "dependency",
+                            "environment") and generate_metadata:
         t0 = time.perf_counter()
         res = answer_question(case.question, store, libraries=case.libraries)
         r.latency_ms["total_ms"] = round((time.perf_counter() - t0) * 1000, 1)

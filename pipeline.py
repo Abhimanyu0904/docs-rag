@@ -16,7 +16,7 @@ from rag.store import Store
 from rag.routing import (is_metadata_question, is_freshness_question,
                          is_version_lookup_question, extract_symbol,
                          is_dependency_question, parse_dependency_query,
-                         library_for_question)
+                         is_environment_check, library_for_question)
 from rag import version_archaeology, dependency_info
 from configs import registry
 from rag.retrieval import (retrieve, detect_libraries, candidate_pool, _DOTTED)
@@ -44,6 +44,11 @@ def _deterministic(question: str, libraries: list[str] | None):
         res = version_archaeology.answer_question(question, cands, sym)
         res["mode"] = "version"
         return res.get("library") or lib, res
+    if is_environment_check(question):
+        dq = parse_dependency_query(question)
+        res = dependency_info.answer_environment(dq["subject"], dq["version"])
+        res["mode"] = "environment"
+        return res.get("library") or dq["subject"], res
     if is_dependency_question(question):
         dq = parse_dependency_query(question)
         res = dependency_info.answer_question(dq["subject"], dq["dependency"],

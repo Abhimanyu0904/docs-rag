@@ -3,7 +3,7 @@ import pytest
 
 from rag import dependency_info as di
 from rag.routing import (is_dependency_question, parse_dependency_query,
-                         predicted_mode)
+                         is_environment_check, predicted_mode)
 from indexer import git
 from configs.settings import ROOT
 from configs import registry
@@ -64,3 +64,24 @@ def test_peft_requires_torch():
 def test_version_specific_requirements_differ_or_resolve():
     r = di.requirements("peft", "0.10")
     assert r["status"] == "found" and r["version"].startswith("0.10")
+
+
+# --- environment compatibility ---
+def test_environment_check_routes_and_not_metadata():
+    assert predicted_mode("Is my environment compatible with peft?") == "environment"
+    assert is_environment_check("will fastapi work in my environment")
+    # "what version do I have installed" is a metadata question, not an env check.
+    assert predicted_mode("what version of torch do I have installed?") == "metadata"
+
+
+def test_check_environment_evaluates_specifiers(monkeypatch):
+    # A library whose only dep is satisfied by the installed 'packaging'.
+    monkeypatch.setattr(di, "requirements", lambda lib, v=None: {
+        "status": "found", "library": lib, "version": "1.0", "ref": "v1.0",
+        "requirements": ["packaging>=1.0", "definitely-not-installed-xyz>=1.0"],
+        "source_file": "setup.py"})
+    r = di.check_environment("x")
+    assert r["status"] == "checked" and r["compatible"] is False
+    by = {c.get("name"): c["status"] for c in r["checks"]}
+    assert by["packaging"] == "ok"
+    assert by["definitely-not-installed-xyz"] == "missing"

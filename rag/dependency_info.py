@@ -13,6 +13,7 @@ rather than report a partial list as complete.
 """
 import re
 import tomllib
+import importlib.metadata as _im
 
 from configs.settings import ROOT
 from configs import registry
@@ -113,6 +114,43 @@ def requires(library: str, dependency: str, version: str | None = None) -> dict:
     return {**res, "match": None, "depends_on": False}
 
 
+def check_environment(library: str, version: str | None = None) -> dict:
+    """Compare `library`@version's declared requirements against what's installed
+    in THIS environment — the concrete "will it work for me / what do I need to
+    change" answer. Uses `packaging` for correct version-specifier evaluation."""
+    base = requirements(library, version)
+    if base["status"] != "found":
+        return base
+    try:
+        from packaging.requirements import Requirement
+    except Exception:
+        return {**base, "status": "no_packaging",
+                "message": "The `packaging` library is needed for env checks."}
+
+    checks, compatible = [], True
+    for rstr in base["requirements"]:
+        try:
+            req = Requirement(rstr)
+        except Exception:
+            checks.append({"req": rstr, "status": "unparsed"})
+            continue
+        if req.marker and not req.marker.evaluate():
+            continue  # conditional on an extra / python version that doesn't apply
+        try:
+            installed = _im.version(req.name)
+        except _im.PackageNotFoundError:
+            checks.append({"name": req.name, "req": rstr, "installed": None,
+                           "status": "missing"})
+            compatible = False
+            continue
+        spec = str(req.specifier)
+        ok = req.specifier.contains(installed, prereleases=True) if spec else True
+        checks.append({"name": req.name, "req": rstr, "installed": installed,
+                       "status": "ok" if ok else "version_conflict"})
+        compatible = compatible and ok
+    return {**base, "status": "checked", "compatible": compatible, "checks": checks}
+
+
 def _dep_source(library: str, ref: str | None) -> list[dict]:
     cfg = registry.config_for(library) or {}
     repo = cfg.get("repo")
@@ -135,10 +173,39 @@ def answer_question(subject: str, dependency: str | None, version: str | None) -
             "sources": _dep_source(subject, res.get("ref")), "dependency_lookup": res}
 
 
+def answer_environment(subject: str, version: str | None) -> dict:
+    """Deterministic environment-compatibility answer ({answer, sources} shape)."""
+    res = check_environment(subject, version)
+    return {"answer": explain(res), "library": subject,
+            "sources": _dep_source(subject, res.get("ref")), "env_check": res}
+
+
 def explain(result: dict) -> str:
     s = result.get("status")
-    if s in ("error", "no_version", "not_found"):
+    if s in ("error", "no_version", "not_found", "no_packaging"):
         return result["message"]
+    if s == "checked":
+        lib, ver = result["library"], result["version"]
+        issues = [c for c in result["checks"] if c["status"] != "ok"]
+        if result["compatible"]:
+            names = ", ".join(f"{c['name']} {c['installed']}" for c in result["checks"]
+                              if c["status"] == "ok")
+            return (f"Your environment is compatible with {lib} {ver}. "
+                    f"All {len(result['checks'])} runtime dependencies are satisfied"
+                    + (f" ({names})." if names else "."))
+        lines = []
+        for c in issues:
+            if c["status"] == "missing":
+                lines.append(f"- {c['name']}: not installed (needs `{c['req']}`)")
+            elif c["status"] == "version_conflict":
+                lines.append(f"- {c['name']}: {c['installed']} installed, "
+                             f"but {lib} {ver} needs `{c['req']}`")
+            else:
+                lines.append(f"- {c['req']}: could not parse")
+        ok_n = sum(1 for c in result["checks"] if c["status"] == "ok")
+        return (f"Your environment is **not** fully compatible with {lib} {ver} "
+                f"({ok_n}/{len(result['checks'])} satisfied). Issues:\n"
+                + "\n".join(lines))
     lib, ver = result["library"], result["version"]
     if "depends_on" in result:  # requires() result
         dep = result.get("_dep", "that dependency")
