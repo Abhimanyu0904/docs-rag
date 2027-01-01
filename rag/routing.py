@@ -163,6 +163,14 @@ def is_version_lookup_question(q: str, library: str | None = None) -> bool:
             and extract_symbol(q, library) is not None)
 
 
+_ERROR_REPORT = re.compile(r"has no attribute|cannot import name", re.I)
+
+
+def is_error_report(q: str) -> bool:
+    """A pasted import/attribute error — warrants an installed-version diagnosis."""
+    return bool(_ERROR_REPORT.search(q))
+
+
 # "What does <lib> require / depend on / work with?" — answered from the packaging
 # file at a tag (rag.dependency_info), not repos.json. Patterns are deliberately
 # specific to *packaging* dependencies so they don't swallow usage questions about

@@ -15,7 +15,8 @@ import time
 from rag.store import Store
 from rag.routing import (predicted_mode, is_freshness_question, extract_symbol,
                          parse_dependency_query, parse_compat_query,
-                         parse_missing_module, library_for_question)
+                         parse_missing_module, is_error_report,
+                         library_for_question)
 from rag import version_archaeology, dependency_info
 from configs import registry
 from rag.retrieval import (retrieve, detect_libraries, candidate_pool, _DOTTED)
@@ -53,7 +54,8 @@ def _deterministic(question: str, libraries: list[str] | None):
         # Named library wins; otherwise search every configured library so an
         # unqualified symbol (e.g. "scaled_dot_product_attention") still resolves.
         cands = libraries or detect_libraries(question) or registry.libraries()
-        res = version_archaeology.answer_question(question, cands, sym)
+        res = version_archaeology.answer_question(question, cands, sym,
+                                                  diagnose=is_error_report(question))
         lib = res.get("library") or lib
     elif mode == "environment":
         dq = parse_dependency_query(question)

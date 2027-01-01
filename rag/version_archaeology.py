@@ -23,6 +23,7 @@ Note: `git grep -E` is POSIX ERE and does NOT support ``\\b`` — word boundarie
 here are spelled with explicit non-identifier character classes.
 """
 import re
+import importlib.metadata as _im
 
 from configs.settings import ROOT
 from configs import registry
@@ -128,6 +129,11 @@ def find_symbol_version(library: str, symbol: str) -> dict:
 
     latest_present = git.grep_count_at(repo_dir, tags[-1][1],
                                        used_pattern, used_specs) > 0
+    pkg = cfg.get("package", library)
+    try:
+        installed = _im.version(pkg)
+    except _im.PackageNotFoundError:
+        installed = None
     return {"status": "found", "library": library, "symbol": symbol,
             "introduced_in": tags[idx][1],
             "not_in_previous": tags[idx - 1][1] if idx > 0 else None,
@@ -135,6 +141,7 @@ def find_symbol_version(library: str, symbol: str) -> dict:
             "latest_tag": tags[-1][1],
             "tags_available": span,
             "stable_tags_checked": len(tags),
+            "package": pkg, "installed_version": installed,
             "method": f"git tag archaeology ({method})"}
 
 
@@ -161,19 +168,49 @@ def _tag_source(library: str, tag: str | None) -> list[dict]:
              "heading": "Release tag", "distance": None, "rerank_score": None}]
 
 
-def answer_question(question: str, libraries: list[str], symbol: str) -> dict:
+def answer_question(question: str, libraries: list[str], symbol: str,
+                    diagnose: bool = False) -> dict:
     """Deterministic version-lookup answer in the pipeline's {answer, sources} shape.
 
     `libraries` is the candidate set (explicit if the user named one, else all
-    configured libraries so an unqualified symbol still resolves)."""
+    configured libraries so an unqualified symbol still resolves). `diagnose` adds
+    an installed-version comparison — the actionable part when the question is a
+    pasted error ("why does `import X` fail?")."""
     result = find_best(symbol, libraries)
     lib = result.get("library", libraries[0] if libraries else None)
-    return {"answer": explain(result), "library": lib,
+    return {"answer": explain(result, diagnose), "library": lib,
             "sources": _tag_source(lib, result.get("introduced_in")),
             "version_lookup": result}
 
 
-def explain(result: dict) -> str:
+def _diagnosis(result: dict) -> str:
+    """Compare the symbol's introduction to the installed version — the 'so what
+    do I do' line for a pasted import/attribute error."""
+    pkg, inst, intro = result["package"], result["installed_version"], result["introduced_in"]
+    if inst is None:
+        return f" The `{pkg}` package isn't installed here, so install {intro} or newer."
+    try:
+        from packaging.version import Version
+        older = Version(_norm(inst)) < Version(_norm(intro))
+    except Exception:
+        older = None
+    if not result["present_in_latest"]:
+        return (f" You have {pkg} {inst}; the symbol is gone from the latest release, "
+                f"so if yours is newer than when it was dropped, that's the failure — "
+                f"pin an older {pkg}.")
+    if older:
+        return f" You have {pkg} {inst}, which predates it — upgrade to {intro} or newer."
+    if older is False:
+        return (f" You have {pkg} {inst}, which includes it — so this is usually a typo, "
+                f"a wrong import path, or a local module shadowing `{pkg}`.")
+    return ""
+
+
+def _norm(v: str) -> str:
+    return v.lstrip("vV").strip()
+
+
+def explain(result: dict, diagnose: bool = False) -> str:
     """Human-readable, grounded one-paragraph answer from find_symbol_version()."""
     s = result.get("status")
     if s in ("error", "no_tags", "not_found"):
@@ -190,6 +227,8 @@ def explain(result: dict) -> str:
                      f"renamed; pin a version from {intro} up to before it was dropped.")
     else:
         parts.append(f" Use **{intro} or newer**.")
+    if diagnose:
+        parts.append(_diagnosis(result))
     parts.append(f" (Checked {result['stable_tags_checked']} stable tags across "
                  f"{result['tags_available']}, grounded in the repo's git history.)")
     return "".join(parts)

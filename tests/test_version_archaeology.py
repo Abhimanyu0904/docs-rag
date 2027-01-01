@@ -10,6 +10,16 @@ from configs.settings import ROOT
 from configs import registry
 
 
+def test_diagnosis_compares_installed_to_introduced():
+    base = {"package": "torch", "introduced_in": "v2.0.0", "present_in_latest": True}
+    assert "predates" in va._diagnosis({**base, "installed_version": "1.13.0"})
+    assert "includes it" in va._diagnosis({**base, "installed_version": "2.5.0"})
+    assert "isn't installed" in va._diagnosis({**base, "installed_version": None})
+    removed = {"package": "torch", "introduced_in": "v2.0.0",
+               "present_in_latest": False, "installed_version": "2.5.0"}
+    assert "gone from the latest" in va._diagnosis(removed)
+
+
 def test_extract_symbol_qualifies_with_module_named_in_error():
     # A pasted traceback names the module — keep it, don't drop to a bare word.
     assert extract_symbol(
