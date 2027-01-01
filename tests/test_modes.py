@@ -141,6 +141,15 @@ def test_api_response_includes_mode_fields(client):
     assert r["task_type"] == "freshness_or_metadata"
 
 
+def test_api_deterministic_route_wins_over_thinking(client):
+    # "is peft compatible with torch" is multi-library, so decide_mode sends it to
+    # thinking — but the dependency route must still win over the HTTP path. The
+    # route is set before any git lookup, so this holds without a peft clone.
+    r = client.post("/ask", json={"question": "is peft compatible with torch?",
+                                  "mode": "auto"}).json()
+    assert r["mode"] == "dependency"
+
+
 @pytest.mark.skipif(not _HAS_META, reason="no repos.json")
 def test_stream_meta_includes_mode_used(client):
     with client.stream("POST", "/ask/stream",
