@@ -30,6 +30,16 @@ def test_extract_symbol_qualifies_with_module_named_in_error():
     assert extract_symbol("has no attribute 'symeig'", "pytorch") == "torch.symeig"
 
 
+def test_extract_symbol_followup_prefers_the_new_symbol():
+    # Rewrite prepends the prior symbol; the follow-up's symbol (last) wins.
+    rw = ("In the context of: which version introduced torch.compile "
+          "(libraries: pytorch), what about torch.save?")
+    assert extract_symbol(rw) == "torch.save"
+    # A normal single question still picks the most specific (longest) symbol.
+    assert extract_symbol("when was torch.nn.functional.scaled_dot_product_attention "
+                          "added?") == "torch.nn.functional.scaled_dot_product_attention"
+
+
 def test_module_specs_targets_the_resolving_module_file():
     leaf, specs = va._module_specs(
         "torch.nn.functional.scaled_dot_product_attention", "torch")

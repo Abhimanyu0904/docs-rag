@@ -146,6 +146,10 @@ def extract_symbol(q: str, library: str | None = None) -> str | None:
     # 2. A dotted symbol written out in the question.
     dotted = [t for t in _DOTTED.findall(q) if _looks_like_symbol(t)]
     if dotted:
+        # A follow-up rewrite prepends prior context ("…torch.compile…, what about
+        # torch.save?") — the user's new symbol is the last one; else most specific.
+        if re.search(r"in the context of", q, re.I):
+            return dotted[-1]
         return max(dotted, key=len)
     # 3. A quoted/backticked bare identifier.
     m = re.search(r"[`'\"]([A-Za-z_]\w{3,})[`'\"]", q)
