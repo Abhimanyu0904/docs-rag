@@ -185,9 +185,19 @@ def index():
     return FileResponse(STATIC / "index.html")
 
 
+def _ollama_status() -> str:
+    """Is the local LLM reachable? Short timeout so /health never hangs."""
+    try:
+        import ollama
+        ollama.Client(timeout=2.0).list()
+        return "up"
+    except Exception:
+        return "down"
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "chunks": store.count()}
+    return {"status": "ok", "chunks": store.count(), "ollama": _ollama_status()}
 
 
 @app.get("/libraries")

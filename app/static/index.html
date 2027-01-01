@@ -173,7 +173,8 @@ async function loadLibs(){
     const l = await (await fetch("/libraries")).json();
     const h = await (await fetch("/health")).json();
     LIBS = l.libraries;
-    $("#status").textContent = `${h.chunks.toLocaleString()} chunks · ${LIBS.map(x=>x.display).join(", ")}`;
+    const warn = h.ollama === "down" ? "  ·  ⚠ Ollama offline (doc answers degraded)" : "";
+    $("#status").textContent = `${h.chunks.toLocaleString()} chunks · ${LIBS.map(x=>x.display).join(", ")}${warn}`;
     // rebuild the filter dropdown (keep "All")
     const sel = $("#lib");
     sel.innerHTML = '<option value="">All libraries</option>';
