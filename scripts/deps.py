@@ -4,6 +4,8 @@
     venv/bin/python -m scripts.deps peft 0.10            # at a version
     venv/bin/python -m scripts.deps peft torch           # does peft need torch?
     venv/bin/python -m scripts.deps peft torch 0.10      # ...at peft 0.10
+    venv/bin/python -m scripts.deps compat peft torch    # newest peft for my torch
+    venv/bin/python -m scripts.deps compat peft torch 1.10  # ...for torch 1.10
 
 Grounded in the packaging file (pyproject.toml / setup.py) at the matching tag,
 so the version bounds are facts, not guesses. Run scripts.fetch_tags first for
@@ -26,6 +28,14 @@ def main():
     args = sys.argv[1:]
     if not args:
         print(__doc__)
+        return
+    if args[0] == "compat":
+        _, library, dependency, *v = args + [None, None]
+        if not dependency:
+            print(__doc__)
+            return
+        dep_version = v[0] if v and v[0] and _is_version(v[0]) else None
+        print(di.explain(di.compatible_versions(library, dependency, dep_version)))
         return
     library = args[0]
     rest = args[1:]

@@ -16,7 +16,8 @@ from rag.store import Store
 from rag.routing import (is_metadata_question, is_freshness_question,
                          is_version_lookup_question, extract_symbol,
                          is_dependency_question, parse_dependency_query,
-                         is_environment_check, library_for_question)
+                         is_environment_check, is_compat_question,
+                         parse_compat_query, library_for_question)
 from rag import version_archaeology, dependency_info
 from configs import registry
 from rag.retrieval import (retrieve, detect_libraries, candidate_pool, _DOTTED)
@@ -36,6 +37,12 @@ def _deterministic(question: str, libraries: list[str] | None):
     plain "which version am I using").
     """
     lib = libraries[0] if libraries else library_for_question(question)
+    if is_compat_question(question):
+        cq = parse_compat_query(question)
+        res = dependency_info.answer_compatible(cq["subject"], cq["dependency"],
+                                                cq["dep_version"])
+        res["mode"] = "compat"
+        return res.get("library") or cq["subject"], res
     if is_version_lookup_question(question, lib):
         sym = extract_symbol(question, lib)
         # Named library wins; otherwise search every configured library so an

@@ -3,7 +3,7 @@ import pytest
 
 from rag import dependency_info as di
 from rag.routing import (is_dependency_question, parse_dependency_query,
-                         is_environment_check, predicted_mode)
+                         is_environment_check, parse_compat_query, predicted_mode)
 from indexer import git
 from configs.settings import ROOT
 from configs import registry
@@ -72,6 +72,45 @@ def test_environment_check_routes_and_not_metadata():
     assert is_environment_check("will fastapi work in my environment")
     # "what version do I have installed" is a metadata question, not an env check.
     assert predicted_mode("what version of torch do I have installed?") == "metadata"
+
+
+# --- compat: which version of X works with Y ---
+def test_compat_routes_without_stealing_dependency_or_version():
+    assert predicted_mode("which version of peft works with torch?") == "compat"
+    assert predicted_mode("what peft version supports torch 2.0?") == "compat"
+    # these must NOT become compat:
+    assert predicted_mode("does peft work with torch?") == "dependency"
+    assert predicted_mode("is peft compatible with torch?") == "dependency"
+    assert predicted_mode("which version of pytorch added torch.compile?") == "version"
+
+
+def test_parse_compat_query_extracts_subject_dep_version():
+    q = parse_compat_query("what peft version supports torch 2.0?")
+    assert q == {"subject": "peft", "dependency": "torch", "dep_version": "2.0"}
+    q2 = parse_compat_query("which version of peft works with my installed torch?")
+    assert q2["subject"] == "peft" and q2["dependency"] == "torch"
+    assert parse_compat_query("how do I use torch with peft?") is None
+
+
+def test_compatible_versions_picks_newest_satisfying(monkeypatch):
+    # Three fake releases with rising torch floors; target 1.10 → newest match is 0.1.
+    fake = {
+        "0.3.0": ["torch>=2.0"],
+        "0.2.0": ["torch>=1.13"],
+        "0.1.0": ["torch>=1.9"],
+    }
+    tags = [((0, 1, 0), "v0.1.0"), ((0, 2, 0), "v0.2.0"), ((0, 3, 0), "v0.3.0")]
+    monkeypatch.setattr(di.git, "stable_release_tags", lambda d: tags)
+    monkeypatch.setattr(di, "_read_at", lambda d, lib, ref: {
+        "status": "found", "library": lib, "ref": ref,
+        "version": ref.lstrip("v"), "requirements": fake[ref.lstrip("v")],
+        "source_file": "setup.py"})
+    r = di.compatible_versions("peft", "torch", "1.10")  # peft clone provides .git
+    assert r["status"] == "found" and r["version"] == "0.1.0" and r["match"] == ">=1.9"
+    # target 2.5 satisfies the newest (0.3.0, torch>=2.0)
+    assert di.compatible_versions("peft", "torch", "2.5")["version"] == "0.3.0"
+    # target 1.0 satisfies none → status "none"
+    assert di.compatible_versions("peft", "torch", "1.0")["status"] == "none"
 
 
 def test_check_environment_evaluates_specifiers(monkeypatch):

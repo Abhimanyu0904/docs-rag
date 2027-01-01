@@ -236,6 +236,43 @@ def is_environment_check(q: str) -> bool:
     return _any(_ENV_PATTERNS, q.lower()) and parse_dependency_query(q) is not None
 
 
+# "Which version of <subject> works with <dependency> [version]?" — the
+# go-through-the-versions-and-pick-one question. Distinct from dependency/env
+# because it's *choosing* a subject version, so it needs both a version-choosing
+# intent and a compatibility cue naming another package.
+_COMPAT_CUE = re.compile(r"\b(works? with|work with|compatible with|compatible w/|supports?)\b")
+# Intent that the SUBJECT's version is what we're choosing — must sit before the
+# cue ("version of peft works with…"). A "what version" after the cue refers to
+# the dependency and is a plain dependency question, not a compat pick.
+_COMPAT_INTENT = re.compile(r"\b(which|what)\b.*\bversion\b|\bwhich\s+[a-z]")
+
+
+def parse_compat_query(q: str) -> dict | None:
+    """(subject library, dependency, dep_version-or-None) for a compat-pick query."""
+    ql = q.lower()
+    cue = _COMPAT_CUE.search(ql)
+    if not cue:
+        return None
+    left, right = ql[:cue.start()], ql[cue.end():]
+    if not _COMPAT_INTENT.search(left):          # version-choosing intent is about the subject
+        return None
+    left_libs = detect_libraries(left)           # subject = the lib whose version we pick
+    if not left_libs:
+        return None
+    subject = left_libs[0]
+    dm = re.search(r"(?:my\s+installed\s+|installed\s+|the\s+|my\s+)?"
+                   r"([a-z][a-z0-9_.\-]{1,30})", right)
+    dep = dm.group(1) if dm else None
+    if not dep or dep in _DEP_STOPWORDS or subject in detect_libraries(dep):
+        return None
+    vm = re.search(r"\b(\d+(?:\.\d+){0,2})\b", right)
+    return {"subject": subject, "dependency": dep, "dep_version": vm.group(1) if vm else None}
+
+
+def is_compat_question(q: str) -> bool:
+    return parse_compat_query(q) is not None
+
+
 def is_metadata_question(q: str) -> bool:
     return _any(_META_PATTERNS, q.lower())
 
@@ -264,6 +301,8 @@ def predicted_mode(q: str, library: str | None = None) -> str:
     Version lookup is checked first: it needs a concrete symbol, so it won't
     swallow a plain "which version am I using" (that stays 'metadata').
     """
+    if is_compat_question(q):
+        return "compat"
     if is_version_lookup_question(q, library):
         return "version"
     if is_environment_check(q):

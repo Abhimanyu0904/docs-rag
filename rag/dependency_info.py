@@ -84,7 +84,11 @@ def requirements(library: str, version: str | None = None) -> dict:
         return {"status": "no_version", "library": library, "version": version,
                 "message": (f"No release tag of {library} matches '{version}'. "
                             f"Available: {span}.")}
+    return _read_at(repo_dir, library, ref)
 
+
+def _read_at(repo_dir, library: str, ref: str) -> dict:
+    """Parse the declared runtime dependencies from the packaging file at `ref`."""
     for fname in _PACKAGING:
         text = git.show_file(repo_dir, ref, fname)
         if not text:
@@ -151,6 +155,87 @@ def check_environment(library: str, version: str | None = None) -> dict:
     return {**base, "status": "checked", "compatible": compatible, "checks": checks}
 
 
+# ponytail: newest-N stable tags, linear scan. Deep history rarely matters for
+# "what should I use now" and this bounds git-show calls; raise if it ever does.
+_SCAN_LIMIT = 60
+
+
+def compatible_versions(library: str, dependency: str,
+                        dep_version: str | None = None) -> dict:
+    """Newest release of `library` whose declared requirement on `dependency`
+    accepts `dep_version` (default: the version of `dependency` installed here).
+    The "go through the versions and tell me which one to use" answer."""
+    cfg = registry.config_for(library)
+    if not cfg:
+        return {"status": "error", "message": f"Unknown library '{library}'."}
+    repo_dir = (ROOT / cfg["local_path"]).resolve()
+    if not (repo_dir / ".git").exists():
+        return {"status": "error",
+                "message": f"'{library}' is not a local git clone at {repo_dir}."}
+    try:
+        from packaging.requirements import Requirement
+    except Exception:
+        return {"status": "no_packaging",
+                "message": "The `packaging` library is needed for this lookup."}
+
+    src = "given"
+    if dep_version is None:
+        try:
+            dep_version, src = _im.version(dependency), "installed"
+        except _im.PackageNotFoundError:
+            return {"status": "error", "library": library, "dependency": dependency,
+                    "message": (f"`{dependency}` is not installed, so give a version to "
+                                f"check, e.g. \"which {library} works with {dependency} 2.0?\".")}
+
+    tags = list(reversed(git.stable_release_tags(repo_dir)))[:_SCAN_LIMIT]  # newest first
+    if not tags:
+        return {"status": "no_tags", "library": library,
+                "message": (f"'{library}' has no release tags; run "
+                            f"`python -m scripts.fetch_tags {library}`.")}
+
+    dep_l = dependency.lower().replace("_", "-")
+    newest_constraint, constrained_any = None, False
+    for _ver, tag in tags:
+        res = _read_at(repo_dir, library, tag)
+        if res["status"] != "found":
+            continue
+        spec = None
+        for r in res["requirements"]:
+            try:
+                req = Requirement(r)
+            except Exception:
+                continue
+            if req.name.lower().replace("_", "-") == dep_l:
+                spec = req.specifier
+                break
+        if spec is None:
+            continue  # this release doesn't constrain the dependency
+        constrained_any = True
+        if newest_constraint is None:
+            newest_constraint = (res["version"], str(spec) or "(any)")
+        if spec.contains(dep_version, prereleases=True):
+            return {"status": "found", "library": library, "dependency": dependency,
+                    "dep_version": dep_version, "dep_version_source": src,
+                    "version": res["version"], "tag": tag,
+                    "match": str(spec) or "(any)", "is_latest": tag == tags[0][1],
+                    "scan_limit": len(tags)}
+
+    if not constrained_any:
+        return {"status": "no_dependency", "library": library, "dependency": dependency,
+                "dep_version": dep_version}
+    return {"status": "none", "library": library, "dependency": dependency,
+            "dep_version": dep_version, "dep_version_source": src,
+            "newest_constraint": newest_constraint, "scan_limit": len(tags)}
+
+
+def answer_compatible(library: str, dependency: str,
+                      dep_version: str | None) -> dict:
+    """Deterministic "which version works with" answer ({answer, sources} shape)."""
+    res = compatible_versions(library, dependency, dep_version)
+    return {"answer": explain(res), "library": library,
+            "sources": _dep_source(library, res.get("tag")), "compat_lookup": res}
+
+
 def _dep_source(library: str, ref: str | None) -> list[dict]:
     cfg = registry.config_for(library) or {}
     repo = cfg.get("repo")
@@ -182,8 +267,25 @@ def answer_environment(subject: str, version: str | None) -> dict:
 
 def explain(result: dict) -> str:
     s = result.get("status")
-    if s in ("error", "no_version", "not_found", "no_packaging"):
+    if s in ("error", "no_version", "not_found", "no_packaging", "no_tags"):
         return result["message"]
+    if s in ("found", "none", "no_dependency") and "dependency" in result:
+        lib, dep = result["library"], result["dependency"]
+        dv = result.get("dep_version")
+        how = "you have installed" if result.get("dep_version_source") == "installed" else "you asked about"
+        if s == "no_dependency":
+            return (f"{lib} does not declare a dependency on `{dep}` in any recent "
+                    f"release, so any version should be fine with your `{dep}`.")
+        if s == "none":
+            nc = result.get("newest_constraint")
+            tail = (f" The newest checked ({nc[0]}) requires `{dep}{nc[1]}`." if nc else "")
+            return (f"No release of {lib} in the {result['scan_limit']} most recent "
+                    f"checked accepts `{dep}` {dv} (the version {how}).{tail} "
+                    f"Use an older {lib}, or a different {dep}.")
+        where = "the latest release" if result["is_latest"] else \
+            f"the newest compatible release (newer {lib} needs a newer `{dep}`)"
+        return (f"Use {lib} **{result['version']}** with `{dep}` {dv} (the version "
+                f"{how}) — it requires `{dep}{result['match']}`. That's {where}.")
     if s == "checked":
         lib, ver = result["library"], result["version"]
         issues = [c for c in result["checks"] if c["status"] != "ok"]
