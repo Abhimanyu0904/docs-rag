@@ -84,6 +84,19 @@ def test_simple_and_thinking_trace_shapes(tmp_path, monkeypatch):
 
 # --- thinking retrieval (local models, no LLM) ---
 
+def test_thinking_short_circuits_every_deterministic_route(monkeypatch):
+    """Thinking must honor ALL deterministic routes, not just metadata/freshness —
+    a multi-library question like "is peft compatible with torch" is routed to
+    Thinking by decide_mode but must still answer deterministically (regression)."""
+    from rag import agent
+    import pipeline
+    monkeypatch.setattr(pipeline, "_deterministic",
+                        lambda q, libs: ("peft", {"mode": "dependency", "answer": "x",
+                                                  "sources": [], "library": "peft"}))
+    res = agent.thinking_answer("is peft compatible with torch?", store=None)
+    assert res["mode"] == "dependency" and res["task_type"] == "dependency"
+
+
 @pytest.mark.skipif(not (ROOT / ".chroma").exists(), reason="no chroma index")
 def test_thinking_retrieval_runs_per_aspect():
     from rag.store import Store

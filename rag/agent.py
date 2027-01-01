@@ -10,8 +10,6 @@ import time
 from rag.store import Store
 from rag.retrieval import detect_libraries
 from rag.ranking import rerank
-from rag.routing import is_freshness_question, library_for_question
-from rag.metadata_answers import answer_metadata, answer_freshness
 from rag.modes import classify_task_type
 from rag.planner import make_plan
 from rag.bm25 import tokenize
@@ -100,25 +98,20 @@ def _rank(rq, merged, keep_ids):
         return pool[:THINKING_TOP_K]
 
 
-def _metadata_shortcut(rq, libs):
-    """Deterministic metadata/freshness answer (thinking stays fast for these)."""
-    lib = libs[0] if libs else library_for_question(rq)
-    res = answer_freshness(rq, lib) if is_freshness_question(rq) else answer_metadata(rq, lib)
-    return res, lib
-
-
 def thinking_answer(question: str, store: Store, libraries=None,
                     retrieval_question=None, conversation_context="") -> dict:
     t0 = time.perf_counter()
     rq = retrieval_question or question
     libs = libraries or detect_libraries(rq)
 
-    if classify_task_type(rq) == "freshness_or_metadata":
-        res, lib = _metadata_shortcut(rq, libs)
-        res.update({"mode": "metadata", "detected_libraries": [lib],
-                    "task_type": "freshness_or_metadata", "trace_id": None,
-                    "trace_summary": None})
-        return res
+    # Any deterministic route (metadata/version/dependency/compat/…) short-circuits
+    # thinking. Deferred import avoids the pipeline<->agent import cycle.
+    from pipeline import _deterministic
+    lib, det = _deterministic(rq, libraries)
+    if det is not None:
+        det.update({"detected_libraries": [lib], "task_type": det["mode"],
+                    "trace_id": None, "trace_summary": None})
+        return det
 
     r = _retrieve_thinking(question, store, rq, libs)
     gen = tools.generate_answer(question, r["ranked"], conversation_context)
@@ -141,12 +134,13 @@ def thinking_answer_stream(question: str, store: Store, libraries=None,
     rq = retrieval_question or question
     libs = libraries or detect_libraries(rq)
 
-    if classify_task_type(rq) == "freshness_or_metadata":
-        res, lib = _metadata_shortcut(rq, libs)
-        yield {"type": "meta", "mode": "metadata", "detected_libraries": [lib],
-               "task_type": "freshness_or_metadata"}
-        yield {"type": "token", "text": res["answer"]}
-        yield {"type": "sources", "sources": res["sources"]}
+    from pipeline import _deterministic
+    lib, det = _deterministic(rq, libraries)
+    if det is not None:
+        yield {"type": "meta", "mode": det["mode"], "detected_libraries": [lib],
+               "task_type": det["mode"]}
+        yield {"type": "token", "text": det["answer"]}
+        yield {"type": "sources", "sources": det["sources"]}
         return
 
     r = _retrieve_thinking(question, store, rq, libs)
