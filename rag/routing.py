@@ -131,7 +131,14 @@ def extract_symbol(q: str, library: str | None = None) -> str | None:
             return name
         return f"{prefixes[0]}{name}" if prefixes else name
 
-    # 1. Explicit names inside common import/attribute errors.
+    # 1a. Errors that name the module too: qualify with it (most precise).
+    m = re.search(r"module ['\"]([\w.]+)['\"] has no attribute ['\"]?([A-Za-z_]\w+)", q)
+    if m:
+        return f"{m.group(1)}.{m.group(2)}"
+    m = re.search(r"cannot import name ['\"]?([A-Za-z_]\w+)['\"]? from ['\"]([\w.]+)['\"]", q)
+    if m:
+        return f"{m.group(2)}.{m.group(1)}"
+    # 1b. Attribute/import errors without a clear module: qualify via library.
     for pat in _ERROR_NAME_PATTERNS:
         m = re.search(pat, q)
         if m:

@@ -4,9 +4,20 @@ from pathlib import Path
 import pytest
 
 from rag import version_archaeology as va
+from rag.routing import extract_symbol
 from indexer import git
 from configs.settings import ROOT
 from configs import registry
+
+
+def test_extract_symbol_qualifies_with_module_named_in_error():
+    # A pasted traceback names the module — keep it, don't drop to a bare word.
+    assert extract_symbol(
+        "AttributeError: module 'torch' has no attribute 'compile'") == "torch.compile"
+    assert extract_symbol(
+        "ImportError: cannot import name 'LoraConfig' from 'peft'") == "peft.LoraConfig"
+    # No module in the error -> bare name (qualified later via library prefixes).
+    assert extract_symbol("has no attribute 'symeig'", "pytorch") == "torch.symeig"
 
 
 def test_module_specs_targets_the_resolving_module_file():
