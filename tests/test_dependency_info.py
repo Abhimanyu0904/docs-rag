@@ -99,6 +99,14 @@ def test_compat_followup_uses_the_new_version_not_the_context():
     assert parse_compat_query(rw)["dep_version"] == "1.10"
 
 
+def test_dependency_followup_version_prefers_the_new_one():
+    rw = ("In the context of: what does peft 0.10 require (libraries: peft), "
+          "what about 0.5?")
+    assert parse_dependency_query(rw)["version"] == "0.5"
+    # A normal question keeps the first (subject) version.
+    assert parse_dependency_query("what does peft 0.10 require?")["version"] == "0.10"
+
+
 def test_compatible_versions_picks_newest_satisfying(monkeypatch):
     # Three fake releases with rising torch floors; target 1.10 → newest match is 0.1.
     fake = {

@@ -207,8 +207,11 @@ def parse_dependency_query(q: str) -> dict | None:
     libs = detect_libraries(q)
     if not libs:
         return None
-    verm = re.search(r"\b(\d+\.\d+(?:\.\d+)?)\b", ql)
-    version = verm.group(1) if verm else None
+    # First number is normally the subject's own version; in a follow-up rewrite the
+    # prior version is prepended, so the user's new one (last) wins.
+    nums = re.findall(r"\b(\d+\.\d+(?:\.\d+)?)\b", ql)
+    version = (nums[-1] if nums and "in the context of" in ql
+               else nums[0] if nums else None)
 
     dep = None
     depm = re.search(r"(?:works? with|compatible with|depends? on|needs?|"
