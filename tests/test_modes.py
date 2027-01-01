@@ -133,12 +133,13 @@ _HAS_META = (ROOT / ".metadata" / "repos.json").exists()
 
 @pytest.mark.skipif(not _HAS_META, reason="no repos.json")
 def test_api_response_includes_mode_fields(client):
-    # metadata question -> no LLM; auto routes it to thinking (freshness_or_metadata)
+    # A metadata question is answered deterministically — report that, not the
+    # router's moot simple/thinking choice.
     r = client.post("/ask", json={"question": "what commit are the pytorch docs from?",
                                   "mode": "auto"}).json()
     assert r["mode_requested"] == "auto"
-    assert r["mode_used"] == "thinking"
-    assert r["task_type"] == "freshness_or_metadata"
+    assert r["mode_used"] == "deterministic"
+    assert r["task_type"] == "metadata"
 
 
 def test_api_deterministic_route_wins_over_thinking(client):
@@ -152,8 +153,9 @@ def test_api_deterministic_route_wins_over_thinking(client):
 
 @pytest.mark.skipif(not _HAS_META, reason="no repos.json")
 def test_stream_meta_includes_mode_used(client):
+    # Deterministic (metadata) even though mode=simple was requested.
     with client.stream("POST", "/ask/stream",
                        json={"question": "what branch is indexed?", "mode": "simple"}) as s:
         metas = [json.loads(line[6:]) for line in s.iter_lines()
                  if line.startswith("data: ") and '"meta"' in line]
-    assert metas and metas[0]["mode_used"] == "simple"
+    assert metas and metas[0]["mode_used"] == "deterministic"

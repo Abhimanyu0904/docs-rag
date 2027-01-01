@@ -153,8 +153,12 @@ def answer(question, store, *, mode="auto", libraries=None, retrieval_question=N
         res = simple_answer(question, store, libraries, retrieval_question,
                             conversation_context)
     res["mode_requested"] = d["mode_requested"]
-    res["mode_used"] = d["mode_used"]
-    res["task_type"] = d.get("task_type")
+    # A deterministic route answered directly — neither simple nor thinking ran, so
+    # report that honestly instead of the router's moot choice.
+    if res.get("mode") and res["mode"] != "rag":
+        res["mode_used"], res["task_type"] = "deterministic", res["mode"]
+    else:
+        res["mode_used"], res["task_type"] = d["mode_used"], d.get("task_type")
     return res
 
 
@@ -170,8 +174,12 @@ def answer_stream(question, store, *, mode="auto", libraries=None,
                                       conversation_context)
     for ev in inner:
         if ev["type"] == "meta":
-            ev = {**ev, "mode_requested": d["mode_requested"],
-                  "mode_used": d["mode_used"], "task_type": d.get("task_type")}
+            if ev.get("mode") and ev["mode"] != "rag":
+                ev = {**ev, "mode_requested": d["mode_requested"],
+                      "mode_used": "deterministic", "task_type": ev["mode"]}
+            else:
+                ev = {**ev, "mode_requested": d["mode_requested"],
+                      "mode_used": d["mode_used"], "task_type": d.get("task_type")}
         yield ev
 
 

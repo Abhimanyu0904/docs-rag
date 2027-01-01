@@ -339,7 +339,9 @@ Every query can run in one of three modes (UI dropdown, or `"mode"` in the API; 
   verbs, multiple libraries/symbols, debug, freshness). No LLM classifier.
 
 Responses include `mode_requested`, `mode_used`, and `task_type`; the streaming `meta`
-event carries them too, and the UI shows "Mode used: …". Structured execution **traces**
+event carries them too, and the UI shows "Mode used: …". When a deterministic route
+(metadata/version/dependency/…) answers directly, `mode_used` is reported as
+`deterministic` — neither Simple nor Thinking generation runs. Structured execution **traces**
 (plan, tool calls, candidate counts, coverage, selected sources, timings — *not* hidden
 reasoning) are appended to `logs/traces.jsonl`. Mode routing is covered by
 `evals/mode_routing.jsonl` (`tests/test_modes.py`).
