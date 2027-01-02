@@ -59,3 +59,14 @@ repos:
   - lora
   - parameter-efficient fine-tuning
   symbol_prefixes: []
+- library: pydantic
+  repo: pydantic/pydantic
+  local_path: repos/pydantic
+  branch: main
+  package: pydantic
+  display: Pydantic
+  doc_paths:
+  - docs
+  aliases:
+  - pydantic
+  symbol_prefixes: []
